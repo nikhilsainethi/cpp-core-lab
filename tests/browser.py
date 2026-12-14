@@ -15,7 +15,7 @@ with sync_playwright() as p:
     errors = []
     page.on('pageerror', lambda exc: errors.append(str(exc)))
     page.set_default_timeout(5000)
-    page.goto('http://localhost:3000')
+    page.goto('http://localhost:3000/#playground')
     page.evaluate('document.fonts.ready')
     click = page.click
     click('#play')
@@ -87,6 +87,7 @@ with sync_playwright() as p:
     page.set_content((ROOT/'corelab.html').read_text())
     page.evaluate('document.fonts.ready')
     assert page.evaluate('document.fonts.check("14px Mono")')
+    if page.is_visible('#basicsLab'): click('#labNav')
     click('#direct')
     click('#nextFrame')
     click('#close')

@@ -21,6 +21,10 @@ def course():
 
 
 def bundle():
+    service = ROOT / "examples" / "service"
+    sample = {name: (service / name).read_text() for name in
+              ("main.cpp", "service.hpp", "worker.cpp", "metrics.cpp")}
+    (WEB / "examples.js").write_text("const serviceExample = " + json.dumps(sample, indent=2) + ";\n")
     data = json.dumps(course(), ensure_ascii=False, indent=2)
     (WEB / 'course.js').write_text('const course = ' + data + ';\n')
     html = (WEB / 'index.html').read_text()

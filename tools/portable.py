@@ -1,6 +1,7 @@
 """Package the compiler and parser into the single-file course for offline use."""
 import base64
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -20,7 +21,16 @@ self.fetch=async function(input) {
   return new Response(bytes,{headers:{'Content-Type':path.endsWith('.wasm')?'application/wasm':'application/octet-stream'}});
 };
 """.replace('ASSETS', json.dumps(assets))
-script = prefix+(runtime/'worker.js').read_text()
+# Chromium can reject module workers created from a blob in a document
+# with an opaque origin. The compiler bundle is self-contained. Run it as
+# a classic worker in the download and preserve the hosted module worker.
+html, count = re.subn(
+    r'(new Worker\(window\.embeddedWorker.*?\{\s*type:\s*)"module"',
+    r'\1"classic"', html, flags=re.S)
+if count != 2:
+    raise RuntimeError("Expected the editor and project worker launch sites")
+script = prefix + (runtime/'worker.js').read_text().replace(
+    'import.meta.url', 'self.location.href')
 source = json.dumps(script).replace('<',r'\u003c')
 embed = '<script>window.embeddedWorker=URL.createObjectURL(new Blob(['+source+'],{type:"text/javascript"}));</script>'
 Path(sys.argv[1]).write_text(html.replace('</body>',embed+'</body>'))

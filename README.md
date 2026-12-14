@@ -1,6 +1,19 @@
 # CoreLab
 
-Learn how C++20 handles a backend request in 12 short, interactive missions. Start with one pointer, then work up to concurrent queues and tail latency. Each mission takes about 10–15 minutes and connects one idea to Python.
+Learn C++ from your first line of code through a multithreaded backend service. Start with 12 short visual lessons, then try 12 backend missions on memory ownership, debugging, concurrency and performance. The missions connect familiar Python ideas to C++ and take about 10–15 minutes each.
+
+## Start with zero experience
+
+Open [Basics](https://corelab-cpp-visual-lab.nikworkgpt.chatgpt.site/#basics) with the owner's account. Learn what a program is, why it needs a compiler and how the CPU follows your instructions.
+
+1. Press **Next step** or select a line. Read the diagram from left to right.
+2. Change the highlighted part of the small exercise under **Your turn**. **Check answer** checks that one edit. Open **Explained solution** to see the change and why it works.
+3. **Run & trace** compiles the example. **Run solution step by step** compiles the answer. Choose **Edit code** in the playground to experiment with the whole program.
+4. Return to Basics to continue through output, variables, arithmetic, comparisons, decisions, loops, functions, headers, references, ownership and threads. Progress stays in your browser. You can revisit any lesson.
+
+![Visual walkthrough of the first program](docs/basics.png)
+
+## Backend missions
 
 ![CoreLab showing a request on the stack pointing to a heap allocation](docs/playground.png)
 
@@ -23,11 +36,35 @@ Use up to eight named `std::thread` handles with a lambda or named worker, `join
 
 ## Build a project
 
-[Files](https://corelab-cpp-visual-lab.nikworkgpt.chatgpt.site/#files) starts with three editable files. The header declares a function, the implementation defines it, and the entry point calls it. **Build & run** compiles both translation units to separate objects in memory, links them with wasm-ld and runs the result. With **Trace calls** selected, step into `counter.cpp` from `main.cpp`, inspect the argument and follow the result back. The reported object sizes include trace instrumentation when tracing is enabled.
+[Files](https://corelab-cpp-visual-lab.nikworkgpt.chatgpt.site/#files) has three separate workspaces. Each one saves files in this browser. Download a **ZIP** to take your original C++ files with you. Reset affects only the selected project.
 
-![Project explorer showing a call into counter.cpp](docs/file-lab.png)
+- **First project** introduces a header, an implementation and a caller. Build it, follow the call into `counter.cpp`, inspect the argument and step back into `main.cpp`. Select **Machine view** to see memory.
+- **Worker service** has two threads counting batches of requests. Each request is represented by one loop iteration in memory. There is no network listener.
+- **My project** starts with just `main.cpp`. Use **New file** for a header such as `jobs.hpp`, then create `jobs.cpp`. The matching include is added for you. Add a declaration to the header, define it in the source file and include the header in the caller. **Manage** can rename or delete files. Renaming a header updates quoted includes. From the thread playground, **Open in Files** copies the current draft to this project's `main.cpp`.
 
-Try changing just the function name in the implementation. The missing definition should cause a link error. Restore the project and change the number of requests instead. The file guide also covers preprocessed source, object files, static and shared libraries, executables, templates, tests, CMake and Make. These extra examples are read-only. This three-file build is for single-threaded programs. Use the dedicated thread playground for concurrency experiments.
+![File explorer and build stages](docs/file-lab.png)
+
+**Build & run** compiles each source file to an object, links the objects with wasm-ld and runs the result locally. The object sizes include observation code when tracing is enabled. The guide also covers preprocessed source, libraries, executables, templates, tests, CMake and Make. These extra files are reference examples.
+
+### Follow a request across files
+
+Open the [worker service](https://corelab-cpp-visual-lab.nikworkgpt.chatgpt.site/#service), select **Build & run** and try the following experiment.
+
+1. Start in `main.cpp`. The `east` worker gets two requests and `west` gets three. The header `service.hpp` tells each source file how to call `serve` and `record_hit`.
+2. Step into `worker.cpp` and then `metrics.cpp`. Watch which worker owns `gate` as it changes the shared `completed` count. The final output is 5. Select a file tab to jump to its first recorded event. A declaration-only header opens in the editor.
+3. Select **Edit file** on the lock line in `metrics.cpp`. In the simulator only, remove the guard and rebuild. Jump to the first race and look at the two accesses. Compare the schedules. Restore the guard before compiling the example natively.
+4. Change the request counts in `main.cpp`. Predict the new total, then check it by running again.
+
+![The east worker waits while west holds the lock in metrics.cpp](docs/service-trace.png)
+
+To run the original safe project with native threads from the repository root, use the following commands.
+
+```sh
+g++ -std=c++20 -pthread examples/service/*.cpp -o service
+./service
+```
+
+The explorer supports up to 20 files, each up to 32,000 characters. Use simple filenames in one directory with the `.cpp` and `.hpp` suffixes. Use exactly one `int main()`. Threaded projects always record a trace. Use simple top-level worker functions and direct calls to void helpers for lock and scheduling steps. Ordinary value-returning helpers execute synchronously. Advanced templates, overloads, macros, nested namespaces and complex call expressions can exceed the simulator's capabilities.
 
 ## Run your own program
 
@@ -58,7 +95,7 @@ The terminal shows final output. The board shows the output reached at the selec
 ### Limits
 
 - Use portable C++ without host files, network access or OS-specific APIs. The standard editor traces a single file. Threaded missions also have guided traces and their supplied examples run natively on the local Python server.
-- The trace stops at 400 events or 90 seconds. It samples selected statements and up to 18 watched names per scope. A return shows the state just before evaluating the return expression.
+- The trace stops at 400 events. Single-file runs have a 90-second time limit and projects have a 180-second limit. It samples selected statements and up to 18 watched names per scope. A return shows the state just before evaluating the return expression.
 - Custom objects may appear as `object`. Directly initialized scalar `new` expressions and simple `delete` statements can show allocation and release. The tracer does not dereference raw pointers. Complex expressions, macros, aliasing, exceptional paths and unsupported syntax can produce incomplete traces. Probes affect memory layout and execution time. Use a debugger or profiler for production diagnosis.
 - The editor reports compiler errors. If a valid program cannot be instrumented, it can still display output without a trace.
 
@@ -122,10 +159,12 @@ python3 tests/check.py
 
 The Node suite runs the compiler bundle against editable programs, synchronization, data races, deadlocks, object linking, error cases and the step limit. The Python check runs all 24 guided programs. Mission 3 deliberately exits with status 1 on the early return. Mission 9 can report different growth counts across standard libraries.
 
-For the optional browser tests, install Python Playwright and Chromium, start the server and run `python3 tests/browser.py` and `python3 tests/interactive.py`. Set the `CHROMIUM` environment variable to use a system Chromium executable.
+For the optional browser tests, install Python Playwright and Chromium, start the server and run `python3 tests/browser.py`, `python3 tests/interactive.py` and `python3 tests/learning.py`. Set the `CHROMIUM` environment variable to use a system Chromium executable.
+
+To test the full offline download in a fresh browser with networking disabled, run `python3 tests/portable.py CoreLab-offline.html`.
 
 ## Credits
 
-Inter and JetBrains Mono are bundled under the SIL Open Font License. Lucide icons are included with their license. See the license files in `web/fonts` and `web`.
+Inter and JetBrains Mono are bundled under the SIL Open Font License. Lucide icons and the fflate ZIP library are bundled with their licenses. See the license files in `web/fonts` and `web`.
 
 The in-browser runtime uses @live-codes/clang-wasm, web-tree-sitter and the VS Code C++ grammar build. The build copies their notices to `web/runtime/notices.txt`.

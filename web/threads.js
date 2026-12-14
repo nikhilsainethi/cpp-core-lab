@@ -62,6 +62,7 @@ function selectNav(id) {
   $$("nav button").forEach((b) => b.classList.toggle("selected", b.id === id));
 }
 function openThreads(n = 0) {
+  if (!$("#basicsLab").hidden) closeBasics();
   if (!$("#filesLab").hidden) closeFiles();
   if (coding()) leaveEditor();
   enterEditor(false, n);
@@ -77,6 +78,7 @@ function markPreset(i) {
   $$("#presets button").forEach((b, j) => b.classList.toggle("on", i === j));
 }
 $("#schedule").onchange = () => {
+  if (custom?.sources) return rerunProject();
   if (custom?.threaded) runCustom();
 };
 function threadMode(enabled) {
@@ -115,12 +117,13 @@ $("#limits").onclick = () =>
     "How the model works",
     `
  <p>Clang compiles your C++ into resumable tasks. Two virtual cores show a possible ordering. Each worker keeps its own local variables while sharing the same program memory.</p>
- <h3>What to write</h3><p>Use up to eight named std::thread objects. Start them with a lambda or a named worker function. Use join(), one named mutex per guard, explicit lock() and unlock(), ordinary integer updates, vectors, or integer atomics. Avoid thread pools, blocking I/O, nested helper synchronization, and condition variables.</p>
+ <h3>What to write</h3><p>Use up to eight named std::thread objects. Start them with a lambda or a named worker function. Use join(), one named mutex per guard, explicit lock() and unlock(), ordinary integer updates, vectors, or integer atomics. In Files, use ordinary top-level functions, simple headers, and direct calls to void helpers. Keep synchronization in these functions or in the worker itself. Avoid thread pools, blocking I/O and condition variables.</p>
  <h3>Try a different schedule</h3><p>Main runs until it waits. Round robin rotates through runnable workers. The priority options favor earlier or later workers until they block or finish. Updates like ++hits split into read and write steps. Atomic increments stay together.</p>
  <h3>How to read a warning</h3><p>A data race involves two conflicting accesses to one location without an ordering guarantee. At least one is a write. CoreLab checks observed named variables using creation, joins and mutex handoffs. This teaching model can miss aliases and complex expressions. It does not model weak memory ordering or prove that a program is safe. A real C++ data race has undefined behavior.</p>`,
   );
 const actionNames = {
-  enter: "Start",
+  enter: "Enter function",
+  return: "Return a value",
   declare: "Initialize",
   atomic: "Atomic operation",
   read: "Read",
@@ -150,6 +153,8 @@ function describeThread(e) {
   const snap = variables.find((x) => x.name === "snapshot")?.value;
   const id = threads[e.id].core;
   const notes = {
+    return:
+      "The function evaluates this expression and sends its result back to its caller on the same worker.",
     enter:
       "A new execution frame starts. This thread can be paused while another thread runs.",
     declare:
@@ -227,7 +232,9 @@ function describeThread(e) {
       fn +
       " and " +
       c.thread +
-      " (line " +
+      " (" +
+      (c.file ? c.file + " · " : "") +
+      "line " +
       c.line +
       ") have conflicting accesses without synchronization. Real C++ behavior is undefined. " +
       notes[a]
@@ -235,7 +242,11 @@ function describeThread(e) {
   return [
     e.line,
     "cpu",
-    (c ? "Race · " : "") + fn + " · " + actionNames[a],
+    (c ? "Race · " : "") +
+      fn +
+      " · " +
+      (e.functionName ? e.functionName + "() · " : "") +
+      actionNames[a],
     explanation,
     fn,
     "Core " + id,
@@ -285,7 +296,14 @@ function paintCores(e, pos) {
           ev = all[j];
         if (!ev || ev.id !== t.id) return "<i></i>";
         const title = esc(
-          j + 1 + " · " + actionNames[ev.action] + " · line " + ev.line,
+          j +
+            1 +
+            " · " +
+            actionNames[ev.action] +
+            " · " +
+            (custom.sources ? ev.file + " · " : "") +
+            "line " +
+            ev.line,
         );
         return `<button title="${title}" aria-label="${title}" data-at="${j}" class="${j === pos ? "now" : ""} ${ev.conflicts.length || ev.action === "deadlock" ? "conflict" : ""} ${ev.action === "blocked" || ev.action === "waitJoin" ? "waiting" : ""}"></button>`;
       }).join("");
@@ -307,11 +325,17 @@ function paintCores(e, pos) {
     .reverse()
     .find((x) => x.id === e.id && x.variables.length);
   const values = e.variables.length ? e.variables : previous?.variables || [];
+  const memoryLabel = e.variables.length
+    ? "VALUES IN SCOPE"
+    : previous
+      ? "LAST SEEN AT STEP " + (all.indexOf(previous) + 1)
+      : "VALUES";
+
   watch.innerHTML =
     '<div class="kicker">' +
     esc(e.fn) +
     " · " +
-    (e.variables.length ? "VALUES IN SCOPE" : "LAST VALUES") +
+    memoryLabel +
     '</div><div class="cells">' +
     (values
       .map(

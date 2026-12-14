@@ -71,7 +71,14 @@ function visible(locals) {
     -16,
   );
 }
-function point(node, action, locals, read = [], written = [], extra = "") {
+function emitPoint(
+  location,
+  action,
+  locals,
+  read = [],
+  written = [],
+  extra = "",
+) {
   const used = new Set(read),
     writes = new Set(written);
   const vars = visible(locals)
@@ -84,7 +91,7 @@ function point(node, action, locals, read = [], written = [], extra = "") {
     " " +
     ns +
     "begin(" +
-    line(node) +
+    location +
     ',"' +
     action +
     '");' +
@@ -94,15 +101,101 @@ function point(node, action, locals, read = [], written = [], extra = "") {
     pause
   );
 }
-export function threadedSource(parser, src, token, schedule = 0) {
+// Assign one disjoint line range per translation unit (including headers).
+// The scheduler fits the encoded position in its ordinary integer line field.
+const STRIDE = 65536;
+function topLevel(root) {
+  return root.namedChildren.flatMap((n) =>
+    /^preproc_if/.test(n.type) ? topLevel(n) : [n],
+  );
+}
+export function prepareWorkers(parser, files) {
+  const workers = new Set(),
+    locks = new Set(),
+    helpers = new Set(),
+    meta = new Map();
+  for (const [file, src] of Object.entries(files)) {
+    const tree = parser.parse(src);
+    try {
+      const headers = [],
+        globals = [],
+        functions = [];
+      for (const n of topLevel(tree.rootNode)) {
+        if (n.type === "preproc_include")
+          headers.push(field(n, "path").text.slice(1, -1));
+        if (
+          n.type === "declaration" &&
+          field(n, "declarator")?.type !== "function_declarator"
+        )
+          globals.push(...localInfo(n, true));
+        if (n.type === "function_definition") {
+          const name = srcName(field(n, "declarator"));
+          if (name && identifier.test(name)) {
+            functions.push({
+              name,
+              first: n.startPosition.row + 1,
+              last: n.endPosition.row + 1,
+            });
+            if (field(n, "type")?.text === "void") helpers.add(name);
+          }
+        }
+      }
+      for (const d of tree.rootNode.descendantsOfType("declaration")) {
+        const t = field(d, "type")?.text;
+        if (isMutex(t)) for (const v of declarations(d)) locks.add(v.name);
+        if (isThread(t))
+          for (const { value } of declarations(d)) {
+            const name = value?.namedChildren[0]?.text.trim();
+            if (name && identifier.test(name)) workers.add(name);
+          }
+      }
+      meta.set(file, { globals, headers, functions });
+    } finally {
+      tree.delete();
+    }
+  }
+  const mapped = {};
+  const paths = Object.keys(files);
+  for (const [index, file] of paths.entries()) {
+    const seen = new Set();
+    function imported(name) {
+      if (seen.has(name) || !meta.has(name)) return [];
+      seen.add(name);
+      const { globals, headers } = meta.get(name);
+      return [...headers.flatMap(imported), ...globals];
+    }
+    mapped[file] = {
+      workers,
+      locks,
+      helpers,
+      file,
+      offset: index * STRIDE,
+      globals: imported(file),
+      functions: meta.get(file).functions,
+    };
+  }
+  return mapped;
+}
+export function threadedSource(
+  parser,
+  src,
+  token,
+  schedule = 0,
+  project = null,
+) {
+  const line = (node) => (project?.offset || 0) + node.startPosition.row + 1;
+  const point = (node, ...rest) => emitPoint(line(node), ...rest);
+
   const tree = parser.parse(src);
   try {
     const top = tree.rootNode;
-    const globals = top.namedChildren
-      .filter((n) => n.type === "declaration")
-      .flatMap((n) => localInfo(n, true));
-    const workers = new Set(),
-      locks = new Set();
+    const globals =
+      project?.globals ||
+      top.namedChildren
+        .filter((n) => n.type === "declaration")
+        .flatMap((n) => localInfo(n, true));
+    const workers = new Set(project?.workers),
+      locks = new Set(project?.locks);
     for (const d of top.descendantsOfType("declaration")) {
       const type = field(d, "type")?.text;
       if (isMutex(type)) for (const v of declarations(d)) locks.add(v.name);
@@ -112,6 +205,9 @@ export function threadedSource(parser, src, token, schedule = 0) {
         if (arg && identifier.test(arg)) workers.add(arg);
       }
     }
+    // A direct void helper can suspend in another file (e.g. a mutex wait).
+    // Its caller keeps the same simulated worker until the helper returns.
+    const coroutine = (name) => workers.has(name) || project?.helpers.has(name);
     function lambda(node, outer) {
       const block = field(node, "body"),
         decl = field(node, "declarator");
@@ -183,7 +279,9 @@ export function threadedSource(parser, src, token, schedule = 0) {
           const changes = [[field(node, "type"), ns + "thread"]];
           for (const { node: d, name, value } of declarations(node)) {
             if (!value || !value.namedChildCount)
-              throw Error("Line " + l + " needs a thread handle and worker.");
+              throw Error(
+                "Line " + (l % STRIDE) + " needs a thread handle and worker.",
+              );
             checked(node, name);
             const embedded = value.namedChildren.filter(
               (n) => n.type === "lambda_expression",
@@ -203,7 +301,9 @@ export function threadedSource(parser, src, token, schedule = 0) {
           const [{ name, value }] = declarations(node);
           const lock = value?.text.slice(1, -1).trim();
           if (!locks.has(lock))
-            throw Error("Line " + l + " needs one named std::mutex per guard.");
+            throw Error(
+              "Line " + (l % STRIDE) + " needs one named std::mutex per guard.",
+            );
           return (
             locker(lock, node) +
             ns +
@@ -257,6 +357,22 @@ export function threadedSource(parser, src, token, schedule = 0) {
             pause +
             "}" +
             pause
+          );
+        }
+        const callee = field(node.firstNamedChild, "function")?.text;
+        if (
+          callee &&
+          coroutine(callee) &&
+          !locals.some((v) => v.name === callee)
+        ) {
+          return (
+            "{ auto corelab_child=" +
+            text +
+            " while(true){corelab_child.frame.resume();if(corelab_child.frame.done()){corelab_child.frame.destroy(); break;}" +
+            pause +
+            "}" +
+            point(node, "execute", locals) +
+            "}"
           );
         }
         if (/^(?:std::)?this_thread::yield\s*\(/.test(text))
@@ -364,7 +480,7 @@ export function threadedSource(parser, src, token, schedule = 0) {
         return text;
       throw Error(
         "Line " +
-          l +
+          (l % STRIDE) +
           " uses " +
           t.replaceAll("_", " ") +
           ". Try a loop, an if block or a direct worker statement.",
@@ -372,7 +488,7 @@ export function threadedSource(parser, src, token, schedule = 0) {
     }
     const changes = [];
     let main = false;
-    for (const item of top.namedChildren) {
+    for (const item of topLevel(top)) {
       if (
         item.type === "preproc_include" &&
         /[<"](thread|mutex)[>"]/.test(item.text)
@@ -387,33 +503,81 @@ export function threadedSource(parser, src, token, schedule = 0) {
         ]);
         continue;
       }
+      if (
+        item.type === "declaration" &&
+        field(item, "declarator")?.type === "function_declarator" &&
+        coroutine(srcName(field(item, "declarator")))
+      ) {
+        changes.push([field(item, "type"), ns + "task"]);
+        continue;
+      }
       if (item.type !== "function_definition") continue;
       const decl = field(item, "declarator"),
         name = srcName(decl);
-      if (name !== "main" && !workers.has(name)) continue;
+
       const block = field(item, "body");
       const args = params(decl).map((name) => ({ name }));
+      if (name !== "main" && !coroutine(name)) {
+        // A value-returning helper executes synchronously in the caller's
+        // current slot. Show entry, statements and return without suspending.
+        if (
+          !project ||
+          !block ||
+          /\b(constexpr|consteval)\b/.test(item.text.split("{")[0])
+        )
+          continue;
+        const local = [...globals, ...args];
+        const sync = (n, a, read = []) =>
+          point(n, a, local, read).slice(0, -pause.length);
+        const inside = [];
+        for (const child of block.namedChildren) {
+          if (child.type === "return_statement")
+            inside.push([
+              child,
+              sync(child, "return", accesses(child)) + child.text,
+            ]);
+          else if (
+            child.type === "declaration" ||
+            child.type === "expression_statement"
+          ) {
+            if (child.type === "declaration") local.push(...localInfo(child));
+            inside.push([
+              child,
+              child.text + sync(child, "execute", accesses(child)),
+            ]);
+          }
+        }
+        const content = patch(block, inside);
+        changes.push([block, "{" + sync(block, "enter") + content.slice(1)]);
+        continue;
+      }
       const signature = name === "main" ? "corelab_main()" : decl.text;
       if (name === "main") main = true;
       changes.push([
         item,
-        ns + "task " + signature + body(block, [...globals, ...args], true),
+        (item.text.trimStart().startsWith("inline ") ? "inline " : "") +
+          ns +
+          "task " +
+          signature +
+          body(block, [...globals, ...args], true),
       ]);
     }
-    if (!main)
+    if (!main && !project)
       throw Error("Add an int main() function to start the thread simulation.");
     const mode = [0, 1, 2].includes(schedule) ? schedule : 0;
+    const file = project?.file || "main.cpp";
+    const prelude = file.endsWith(".hpp")
+      ? ""
+      : probes.replaceAll("@TRACE@", token) + "\n" + scheduler + "\n";
     return (
-      probes.replaceAll("@TRACE@", token) +
-      "\n" +
-      scheduler +
-      '\n#line 1 "main.cpp"\n' +
+      prelude +
+      '#line 1 "' +
+      file +
+      '"\n' +
       patch(top, changes) +
-      "\nint main(){return " +
-      ns +
-      "run(corelab_main()," +
-      mode +
-      ");}\n"
+      (main
+        ? "\nint main(){return " + ns + "run(corelab_main()," + mode + ");}\n"
+        : "")
     );
   } finally {
     tree.delete();
@@ -422,7 +586,7 @@ export function threadedSource(parser, src, token, schedule = 0) {
 
 // Lamport vector clocks establish causal ordering for creation, completion,
 // joins and mutex handoffs. A serial replay alone does not establish an edge.
-export function threadTrace(output, token) {
+export function threadTrace(output, token, paths = ["main.cpp"]) {
   const trace = decode(output, token, { "-1": {} });
   const threads = [],
     clocks = [],
@@ -458,7 +622,8 @@ export function threadTrace(output, token) {
     const id = Number(meta.address),
       target = Number(meta.value),
       action = meta.kind,
-      line = Number(meta.target);
+      file = paths[Math.floor(Number(meta.target) / STRIDE)],
+      line = Number(meta.target) % STRIDE;
     const label = resource.value;
     const t = threads[id],
       clock = clocks[id];
@@ -522,12 +687,13 @@ export function threadTrace(output, token) {
           name: v.name,
           thread: threads[prev.id].name,
           line: prev.line,
+          file: prev.file,
         });
       }
       // Retain the last read and last write from each thread.
       history.set(v.address, [
         ...log.filter((p) => p.id !== id || p.mode !== mode),
-        { mode, id, line, tick: clock[id] },
+        { mode, id, line, file, tick: clock[id] },
       ]);
     }
     if (action === "write") delete t.snapshot;
@@ -537,6 +703,7 @@ export function threadTrace(output, token) {
       .slice(-12);
     Object.assign(event, {
       line,
+      file,
       action,
       fn: t.name,
       variables: vars,

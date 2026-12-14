@@ -37,3 +37,16 @@ await build({
   loader: { ".hpp": "text" },
   external: ["node:*"],
 });
+// Keep export available in the single-file edition as well as on the site.
+await build({
+  stdin: {
+    contents: 'export { zipSync, strToU8 } from "fflate"',
+    resolveDir: process.cwd(),
+  },
+  bundle: true,
+  format: "iife",
+  globalName: "zipTools",
+  outfile: "web/zip.js",
+  minify: true,
+});
+await cp("node_modules/fflate/LICENSE", "web/fflate-LICENSE");

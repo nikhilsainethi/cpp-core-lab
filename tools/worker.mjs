@@ -29,13 +29,18 @@ self.onmessage = async ({
           baseUrl,
           files,
           progress,
-          follow
+          follow ||
+            Object.values(files).some((s) =>
+              /#\s*include\s*[<"](thread|mutex)[>"]|\bstd::thread\b/.test(s),
+            )
             ? {
                 parser,
                 token:
                   "@CL" + crypto.getRandomValues(new Uint32Array(1))[0] + "@",
               }
             : null,
+          schedule,
+          input,
         ),
       );
       return;

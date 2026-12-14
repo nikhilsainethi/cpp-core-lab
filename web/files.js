@@ -115,140 +115,407 @@ const fileTypes = [
     "service: main.o counter.o\n\t$(CXX) $^ -o $@\n\nmain.o counter.o: counter.hpp\n%.o: %.cpp\n\t$(CXX) -std=c++20 -c $< -o $@",
   ],
 ];
-let projectSteps = [],
-  projectPosition = 0;
-let files = { ...initialProject },
-  selectedFile = 0,
+const templates = {
+  counter: { label: "First project", files: initialProject },
+  service: { label: "Worker service", files: serviceExample },
+  blank: {
+    label: "My project",
+    files: {
+      "main.cpp":
+        "#include <iostream>\n\nint main() {\n    std::cout << \"Ready\" << '\\n';\n}\n",
+    },
+  },
+};
+const validName = (n) => /^[A-Za-z_][A-Za-z0-9_-]{0,47}\.(cpp|hpp)$/.test(n);
+const projectKey = (k) =>
+  k === "counter" ? "corelab.files" : "corelab.files." + k;
+let projectId = "counter",
+  files,
+  selected,
   artifacts = {},
   buildWorker,
-  buildTimer;
-try {
-  const savedFiles = JSON.parse(localStorage.getItem("corelab.files"));
-  for (const n in files)
-    if (typeof savedFiles?.[n] === "string") files[n] = savedFiles[n];
-} catch {}
+  buildTimer,
+  recording,
+  projectPosition = 0;
+function readProject(id) {
+  projectId = id;
+  files = { ...templates[id].files };
+  try {
+    const saved = JSON.parse(localStorage.getItem(projectKey(id)));
+    if (
+      saved &&
+      Object.keys(saved).length &&
+      Object.entries(saved).every(
+        ([k, v]) => validName(k) && typeof v === "string",
+      )
+    )
+      files = saved;
+  } catch {}
+  selected = Object.hasOwn(files, "main.cpp")
+    ? "main.cpp"
+    : Object.keys(files)[0];
+  recording = null;
+  artifacts = {};
+}
+readProject(projectId);
 const fileRoot = $("#filesLab");
-const menu = fileTypes
-  .map(
-    ([name], i) =>
-      (i === 0 || i === 3 || i === 7
-        ? "<h3>" +
-          { 0: "Source files", 3: "Build outputs", 7: "More file types" }[i] +
-          "</h3>"
-        : "") +
-      '<button data-file="' +
-      i +
-      '">' +
-      icon(i < 3 ? "code-xml" : i < 7 ? "layers" : "book-open") +
-      name +
-      "</button>",
-  )
-  .join("");
-fileRoot.innerHTML = `<section class="intro"><div><div class="kicker">PROJECT EXPLORER</div><h1>From source to service</h1><p id="goalFiles">Edit three files, build the program and see what each file contributes.</p></div>
-<div class="introBtns"><label class="follow"><input type="checkbox" id="followCalls" checked>Trace calls</label><button id="restoreProject" class="secondary">Reset project</button><button id="buildProject" class="primary">${icon("play")} Build & run</button></div></section>
-<div class="pipeline panel" aria-label="Build stages">
-<button data-file="1">counter.hpp<small>Include</small></button><span>›</span>
-<div><button data-file="0">main.cpp</button><button data-file="2">counter.cpp</button></div>
-<span>›</span><div><button data-file="4">main.o</button><button data-file="5">counter.o</button></div>
-<span>›</span><button data-file="6">service.wasm<small>Link & run</small></button></div>
-<div class="projectGrid">
-<aside class="fileMenu panel">${menu}</aside>
+fileRoot.innerHTML = `<section class="intro"><div><div class="kicker">PROJECT EXPLORER</div>
+<h1>From source to service</h1><p id="goalFiles">Create files, compile your code and follow it across the machine.</p></div>
+<div class="introBtns"><label class="follow"><input type="checkbox" id="followCalls" checked>Trace calls</label>
+<button id="exportProject" class="secondary">${icon("download")} ZIP</button>
+<button id="buildProject" class="primary">${icon("play")} Build & run</button></div></section>
+<div id="projectBar"><div id="templates">${Object.entries(templates)
+  .map(([k, v]) => '<button data-template="' + k + '">' + v.label + "</button>")
+  .join("")}</div>
+<div class="flex"><button id="restoreProject" class="icon" title="Reset this project" aria-label="Reset this project">${icon("rotate-ccw")}</button>
+<button id="newFile" class="secondary">+ New file</button></div></div>
+<div class="pipeline panel" aria-label="Build stages"></div>
+<div class="projectGrid"><aside class="fileMenu panel"></aside>
 <div class="fileContent">
-<section class="panel"><div class="panelTitle">${icon("code-xml")}<span id="fileName"></span><span class="spacer"></span><span class="hint" id="fileMode"></span><button class="icon" id="downloadFile" title="Download file">${icon("download")}</button></div>
-<textarea id="projectCode" maxlength="16000" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Selected file contents"></textarea>
+<section class="panel"><div class="panelTitle">${icon("code-xml")}<span id="fileName"></span><span class="spacer"></span><span class="hint" id="fileMode"></span><button id="manageFile" title="Rename or delete file">Manage</button><button class="icon" id="downloadFile" title="Download file">${icon("download")}</button></div>
+<div class="projectWriter"><pre id="projectGutter" aria-hidden="true"></pre><div class="codeField"><pre aria-hidden="true" id="projectHighlight"></pre><textarea wrap="off" id="projectCode" maxlength="32000" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Selected file contents"></textarea></div></div>
+<div class="inputRow"><label for="fileInput">stdin</label><textarea id="fileInput" rows="1" maxlength="4096" placeholder="Optional input for std::cin"></textarea></div>
 <div id="calls" hidden></div>
-<div class="terminal"><div class="outhead">${icon("terminal")} Build output</div><pre role="status" id="buildLog">Ready to compile main.cpp and counter.cpp.</pre></div></section>
-</div>
+<div class="terminal"><div class="outhead">${icon("terminal")} Build output</div><pre role="status" id="buildLog"></pre></div></section></div>
 <aside class="panel fileNote"><div class="kicker">FILE GUIDE</div><h2 id="fileTitle"></h2><p id="fileWhat"></p><h3>How it works</h3><p id="fileWhy"></p><div id="fileNext" class="flex"></div></aside>
 </div>`;
 const projectCode = $("#projectCode"),
   buildLog = $("#buildLog"),
   buildButton = $("#buildProject");
-function viewFile(i, fromStep = false) {
-  if (!fromStep && projectSteps.length) renderProjectStep(null);
-  selectedFile = i;
-  const [name, title, what, why, example, editable] = fileTypes[i];
-  fileRoot
-    .querySelectorAll("[data-file]")
-    .forEach((b) => b.classList.toggle("on", +b.dataset.file === i));
+const projectGutter = $("#projectGutter"),
+  projectHighlight = $("#projectHighlight");
+const drawFile = () =>
+  highlightEditor(projectCode, projectGutter, projectHighlight);
+projectCode.onscroll = () =>
+  syncScroll(projectCode, projectGutter, projectHighlight);
+projectCode.onkeydown = (e) =>
+  editorKeys(e, projectCode, () => buildButton.click());
+const sources = () => Object.keys(files).filter((n) => n.endsWith(".cpp"));
+const headers = () => Object.keys(files).filter((n) => n.endsWith(".hpp"));
+const objects = () => sources().map((n) => n.slice(0, -4) + ".o");
+const threadedProject = () => Object.values(files).some(isThreadProgram);
+function syncTraceOption() {
+  const scheduling = threadedProject();
+  if (scheduling) $("#followCalls").checked = true;
+  $("#followCalls").disabled = scheduling;
+  $(".follow").title = scheduling
+    ? "Thread projects always record execution steps."
+    : "Record a step-by-step trace.";
+}
+function projectInfo() {
+  $("#followCalls").checked = true;
+  syncTraceOption();
+  $("#goalFiles").textContent =
+    projectId === "service"
+      ? "Two workers process five requests. Follow the shared counter across four files."
+      : projectId === "blank"
+        ? "Create .cpp and .hpp files. Include <thread> to use the two-core simulator."
+        : "Start with a header and two source files. Edit the function, then trace its calls.";
+  $$("#templates button").forEach((b) =>
+    b.classList.toggle("on", b.dataset.template === projectId),
+  );
+  const button = (n, ic = "") =>
+    '<button data-file="' + n + '">' + (ic ? icon(ic) : "") + n + "</button>";
+  const stages = [
+    ["Include", headers()],
+    ["Compile", sources()],
+    ["Objects", objects()],
+    ["Link & run", ["service.wasm"]],
+  ];
+  $(".pipeline").innerHTML = stages
+    .map(
+      ([label, names]) =>
+        "<section><small>" +
+        label +
+        "</small><div>" +
+        (names.map((n) => button(n)).join("") || "—") +
+        "</div></section>",
+    )
+    .join("<span>›</span>");
+  $(".fileMenu").innerHTML =
+    "<h3>Source files</h3>" +
+    Object.keys(files)
+      .map((n) => button(n, "code-xml"))
+      .join("") +
+    "<h3>Build outputs</h3>" +
+    [...objects(), "service.wasm"].map((n) => button(n, "layers")).join("") +
+    "<h3>More file types</h3>" +
+    [fileTypes[3], ...fileTypes.slice(7)]
+      .map(([n]) => button(n, "book-open"))
+      .join("");
+  buildLog.className = "";
+  buildLog.textContent = threadedProject()
+    ? "Ready for a simulated two-core run."
+    : "Ready to compile " + sources().length + " source file(s).";
+  viewFile(selected, true);
+}
+function guideFor(n) {
+  if (n === "service.wasm" && projectId !== "counter")
+    return [
+      n,
+      "Executable · .wasm",
+      "The linker connects your compiled object files into one WebAssembly program. The browser runs it with the input you supply.",
+      "The original C++ files in the ZIP also work with a local C++ compiler when you use the supported portable features. This sample command is for a folder containing just the source files.",
+      "g++ -std=c++20 -pthread *.cpp -o service\n./service",
+    ];
+  const known = fileTypes.find((t) => t[0] === n);
+  if (
+    known &&
+    ((!Object.hasOwn(files, n) && !n.endsWith(".o")) ||
+      (projectId === "counter" && Object.hasOwn(initialProject, n)) ||
+      (projectId === "counter" && n.endsWith(".o")))
+  )
+    return known;
+  const service = {
+    "main.cpp": [
+      "Start the service",
+      "The program starts in main(). It gives two worker threads different batches of requests.",
+      "east receives two requests and west receives three. join() waits for both workers. Only then does main read the shared total.",
+    ],
+    "service.hpp": [
+      "Shared declarations",
+      "Each .cpp file includes this header so that the compiler knows the same names and types.",
+      "extern declares a variable whose storage is defined elsewhere. The function declarations describe what a caller can ask each worker to do.",
+    ],
+    "worker.cpp": [
+      "Process requests",
+      "Each worker gets its own requests parameter and loop counter i. Both call the same record_hit function.",
+      "Step through one loop. The highlighted file changes to metrics.cpp at the call, then switches back when the function returns.",
+    ],
+    "metrics.cpp": [
+      "Update shared memory",
+      "completed belongs to the whole service. A mutex named gate allows one worker at a time to change it.",
+      "Try removing the lock_guard line in this simulator, then rebuild. Find the first race. Restore the lock before running the code natively.",
+    ],
+  };
+  if (projectId === "service" && Object.hasOwn(service, n))
+    return [n, ...service[n]];
+  if (n.endsWith(".hpp"))
+    return [
+      n,
+      "Header",
+      "Write declarations shared by several .cpp files here.",
+      'Start with #pragma once. Declare a function, then use #include "' +
+        n +
+        '" in the files that define or call it.',
+    ];
+  if (n.endsWith(".cpp"))
+    return [
+      n,
+      "Source file",
+      "The compiler translates this file into " + n.slice(0, -4) + ".o.",
+      "Include a header to use its declarations. Define functions with matching names and argument types. Put int main() in exactly one source file.",
+    ];
+  return [
+    n,
+    "Object file",
+    "This compiled file contributes instructions and symbols to the executable.",
+    "The linker connects function calls in one object with definitions found in others.",
+    "g++ -std=c++20 -c " + n.slice(0, -2) + ".cpp",
+  ];
+}
+function viewFile(name, fromStep = false) {
+  if (!fromStep && recording) renderProjectStep(null);
+  selected = name;
+  const [, title, what, why, example] = guideFor(name);
+  const editable = Object.hasOwn(files, name);
+  $$("#filesLab [data-file]").forEach((b) =>
+    b.classList.toggle("on", b.dataset.file === name),
+  );
   $("#fileName").textContent = name;
   $("#fileMode").textContent = editable
     ? "Editable"
     : artifacts[name]
       ? artifacts[name].toLocaleString() + " bytes"
-      : "Guide example";
+      : "Reference";
   $("#fileTitle").textContent = title;
   $("#fileWhat").textContent = what;
   $("#fileWhy").textContent = why;
-  $("#downloadFile").hidden = !editable;
+  $("#downloadFile").hidden = $("#manageFile").hidden = !editable;
   projectCode.readOnly = !editable || !!buildWorker;
   projectCode.value = editable
     ? files[name]
     : example === "preview"
-      ? files["main.cpp"].replace('#include "counter.hpp"', () =>
-          files["counter.hpp"].replace("#pragma once", ""),
+      ? (files["main.cpp"] || files[sources()[0]] || "").replace(
+          /#include\s*"([^"]+)"/g,
+          (all, n) => files[n]?.replace("#pragma once", "") || all,
         )
       : example;
-  projectCode.scrollTop = 0;
-  const next = (i + 1) % fileTypes.length;
+  projectCode.scrollTop = projectCode.scrollLeft = 0;
+  drawFile();
+  const actions = $$(".fileMenu button");
+  const next =
+    actions[
+      (actions.findIndex((b) => b.dataset.file === name) + 1) % actions.length
+    ].dataset.file;
   $("#fileNext").innerHTML =
     '<button data-file="' +
     next +
     '" class="secondary">Explore ' +
-    fileTypes[next][0] +
+    next +
     "</button>";
 }
-fileRoot.onclick = (e) => {
-  const b = e.target.closest("[data-file]");
-  if (b) viewFile(+b.dataset.file);
-};
-function saveProject() {
-  try {
-    localStorage.setItem("corelab.files", JSON.stringify(files));
-  } catch {}
-  projectSteps = [];
-  $("#calls").hidden = true;
+function invalidate() {
+  recording = null;
   artifacts = {};
-  buildLog.textContent = "Source changed. Build again to update the results.";
+  $("#calls").hidden = true;
   buildLog.className = "";
+  buildLog.textContent =
+    "Changes saved in this browser. Build again to update the results.";
+  try {
+    localStorage.setItem(projectKey(projectId), JSON.stringify(files));
+  } catch {
+    buildLog.textContent =
+      "Storage unavailable. Download a ZIP to keep your edits.";
+  }
 }
 projectCode.oninput = () => {
-  if (selectedFile < 3) {
-    files[fileTypes[selectedFile][0]] = projectCode.value;
-    saveProject();
+  if (Object.hasOwn(files, selected)) {
+    files[selected] = projectCode.value;
+    drawFile();
+    syncTraceOption();
+    invalidate();
   }
 };
+$("#fileInput").oninput = invalidate;
+function selectProject(id) {
+  if (buildWorker) return;
+  readProject(id);
+  $("#fileInput").value = "";
+  $("#calls").hidden = true;
+  projectInfo();
+}
+fileRoot.onclick = (e) => {
+  const file = e.target.closest("[data-file]"),
+    project = e.target.closest("[data-template]");
+  if (file) viewFile(file.dataset.file);
+  if (project && project.dataset.template !== projectId)
+    selectProject(project.dataset.template);
+};
+function fileDialog(existing = false) {
+  const old = selected;
+  modal(
+    "SOURCE FILES",
+    existing ? "Manage " + old : "Create a file",
+    `<form id="fileForm"><label for="filename">File name</label>
+ <input id="filename" maxlength="52" placeholder="handler.cpp" value="${existing ? old : ""}" required>
+ <p>Use a name like handler.cpp for code or handler.hpp for declarations. Start with a letter or underscore.</p>
+ <p id="fileError" role="alert"></p><div class="flex actions">${existing ? '<button type="button" id="deleteFile" class="secondary">Delete file</button>' : ""}<button class="primary">${existing ? "Rename" : "Create file"}</button></div></form>`,
+  );
+  $("#filename").focus();
+  $("#fileForm").onsubmit = (e) => {
+    e.preventDefault();
+    const n = $("#filename").value.trim(),
+      err = $("#fileError");
+    if (!validName(n)) {
+      err.textContent =
+        "Choose a .cpp or .hpp file. Use letters, digits, underscores and hyphens.";
+      return;
+    }
+    if (
+      (Object.hasOwn(files, n) && old !== n) ||
+      (!existing && Object.hasOwn(files, n))
+    ) {
+      err.textContent = "That file already exists.";
+      return;
+    }
+    if (!existing && Object.keys(files).length >= 20) {
+      err.textContent = "Each project supports up to 20 files.";
+      return;
+    }
+    if (existing && old === n) {
+      dialog.close();
+      return;
+    }
+    const partner = n.slice(0, -4) + ".hpp";
+    if (existing) {
+      files[n] = files[old];
+      delete files[old];
+      if (old.endsWith(".hpp"))
+        for (const k of Object.keys(files))
+          files[k] = files[k].replaceAll('"' + old + '"', '"' + n + '"');
+    } else
+      files[n] = n.endsWith(".hpp")
+        ? "#pragma once\n\n"
+        : files[partner]
+          ? '#include "' + partner + '"\n\n'
+          : "";
+    dialog.close();
+    selected = n;
+    invalidate();
+    projectInfo();
+    projectCode.focus();
+  };
+  if (existing)
+    $("#deleteFile").onclick = () => {
+      if (Object.keys(files).length === 1) {
+        $("#fileError").textContent = "Keep at least one file in your project.";
+        return;
+      }
+      modal(
+        "SOURCE FILES",
+        "Delete " + old + "?",
+        '<p>This removes this file from your current project.</p><div class="flex actions"><button class="secondary" id="keepFile">Cancel</button><button class="primary" id="removeFile">Delete</button></div>',
+      );
+      $("#keepFile").onclick = () => dialog.close();
+      $("#removeFile").onclick = () => {
+        delete files[old];
+        selected = Object.keys(files)[0];
+        dialog.close();
+        invalidate();
+        projectInfo();
+      };
+    };
+}
+$("#newFile").onclick = () => fileDialog();
+$("#manageFile").onclick = () => fileDialog(true);
 $("#restoreProject").onclick = () => {
   modal(
     "PROJECT EXPLORER",
-    "Restore all three files?",
-    '<p>This replaces your saved edits in the file explorer.</p><div class="flex actions"><button class="secondary" id="cancelReset">Cancel</button><button class="primary" id="doReset">Reset project</button></div>',
+    "Restore " + templates[projectId].label + "?",
+    '<p>This replaces files and edits in this project. Download a ZIP first to keep a copy.</p><div class="flex actions"><button class="secondary" id="cancelReset">Cancel</button><button class="primary" id="doReset">Reset project</button></div>',
   );
   $("#cancelReset").onclick = () => dialog.close();
   $("#doReset").onclick = () => {
     dialog.close();
-    files = { ...initialProject };
-    saveProject();
-    viewFile(0);
+    files = { ...templates[projectId].files };
+    selected = "main.cpp";
+    $("#fileInput").value = "";
+    invalidate();
+    projectInfo();
   };
 };
-$("#downloadFile").onclick = () => {
+function downloadBlob(name, contents) {
   const a = document.createElement("a");
-  a.download = fileTypes[selectedFile][0];
-  a.href = URL.createObjectURL(
-    new Blob([files[a.download]], { type: "text/plain" }),
-  );
+  a.download = name;
+  a.href = URL.createObjectURL(new Blob([contents]));
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1200);
-};
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$("#downloadFile").onclick = () => downloadBlob(selected, files[selected]);
+$("#exportProject").onclick = () =>
+  downloadBlob(
+    "CoreLab-" + projectId + ".zip",
+    zipTools.zipSync(
+      Object.fromEntries(
+        Object.entries(files).map(([k, v]) => [k, zipTools.strToU8(v)]),
+      ),
+    ),
+  );
+function setBuilding(on) {
+  for (const b of $$(
+    "#templates button,#newFile,#restoreProject,#manageFile,#fileInput,#followCalls",
+  ))
+    b.disabled = on;
+  if (!on) syncTraceOption();
+  projectCode.readOnly = on || !Object.hasOwn(files, selected);
+  buildButton.innerHTML = on ? "Stop" : icon("play") + " Build & run";
+}
 function buildEnd(log, err = false) {
   clearTimeout(buildTimer);
   buildWorker?.terminate();
   buildWorker = null;
-  $("#restoreProject").disabled = false;
-  $("#followCalls").disabled = false;
-  projectCode.readOnly = selectedFile > 2;
-  buildButton.innerHTML = icon("play") + " Build & run";
+  setBuilding(false);
   if (log) {
     buildLog.textContent = log;
     buildLog.className = err ? "error" : "";
@@ -259,27 +526,29 @@ buildButton.onclick = () => {
     buildEnd("Build stopped.");
     return;
   }
-  projectSteps = [];
+  if (!sources().length) {
+    buildEnd("Add a .cpp source file that defines int main().", true);
+    return;
+  }
+  recording = null;
+  artifacts = {};
   $("#calls").hidden = true;
   if (offline && !window.embeddedWorker) {
-    buildEnd(
-      "Use the full offline edition or hosted lab for compilation.",
-      true,
-    );
+    buildEnd("Use the full offline edition or hosted lab to compile.", true);
     return;
   }
   try {
     buildWorker = new Worker(window.embeddedWorker || "runtime/worker.js", {
       type: "module",
     });
-    buildButton.textContent = "Stop";
-    projectCode.readOnly = true;
-    $("#restoreProject").disabled = true;
-    $("#followCalls").disabled = true;
+    setBuilding(true);
     buildLog.className = "";
-    buildLog.textContent = "Starting compiler…";
+    buildLog.textContent = "Preparing Clang…";
     buildWorker.onerror = (e) =>
-      buildEnd(e.message || "Compiler unavailable. Try reloading.", true);
+      buildEnd(
+        e.message || "Could not load Clang. Reload and try again.",
+        true,
+      );
     buildWorker.onmessage = ({ data }) => {
       if (data.status) {
         buildLog.textContent = data.status;
@@ -298,19 +567,32 @@ buildButton.onclick = () => {
           "\n" +
           (data.limited ? "400-step limit" : "Exit " + data.exit) +
           " · Output  " +
-          (data.output || "(empty)"),
+          (data.output || "(empty)") +
+          (data.races ? "\nData race detected. See thread view." : ""),
       );
-      projectSteps = data.events || [];
-      if (projectSteps.length) renderProjectStep(0);
-      else viewFile(selectedFile);
+      if (data.events?.length) {
+        recording = data;
+        if (data.threaded) openProjectTrace();
+        else renderProjectStep(0);
+      } else viewFile(selected);
     };
-    buildWorker.postMessage({ files, follow: $("#followCalls").checked });
+    if (threadedProject()) $("#followCalls").checked = true;
+    buildWorker.postMessage({
+      files,
+      input: $("#fileInput").value,
+      schedule: Number($("#schedule").value),
+      follow: $("#followCalls").checked,
+    });
     buildTimer = setTimeout(
-      () => buildEnd("Time limit reached. Check your program.", true),
-      90000,
+      () =>
+        buildEnd(
+          "Time limit reached. Check your program or try a smaller project.",
+          true,
+        ),
+      180000,
     );
-  } catch (error) {
-    buildEnd(error.message, true);
+  } catch (e) {
+    buildEnd(e.message, true);
   }
 };
 function closeFiles() {
@@ -321,48 +603,51 @@ function closeFiles() {
   $("#labNav").onclick = lessonNav;
   window.scrollTo(0, 0);
 }
-$("#filesNav").onclick = () => {
+function openFiles(id) {
+  if (!$("#basicsLab").hidden) closeBasics();
   if (coding()) leaveEditor();
   stop();
   $("#lab").hidden = true;
   fileRoot.hidden = false;
   selectNav("filesNav");
   $("#labNav").onclick = closeFiles;
-  viewFile(selectedFile);
+  if (id && templates[id]) selectProject(id);
+  else if (!$(".fileMenu").children.length) projectInfo();
+  else viewFile(selected);
   window.scrollTo(0, 0);
-};
+}
+$("#filesNav").onclick = () =>
+  custom?.sources
+    ? editProjectFile(custom.file, custom.events[pos].line)
+    : openFiles();
 $(".brand").onclick = (e) => {
   e.preventDefault();
-  if (!fileRoot.hidden) closeFiles();
+  if (!$("#basicsLab").hidden) closeBasics();
+  else if (!fileRoot.hidden) closeFiles();
   else if (coding()) leaveEditor();
   window.scrollTo(0, 0);
 };
 function renderProjectStep(n) {
   const el = $("#calls");
   el.hidden = false;
-  if (n === null) {
+  if (n === null || recording.threaded) {
     el.innerHTML =
-      '<button id="resumeTrace" class="run">Resume call trace</button>';
-    $("#resumeTrace").onclick = () => renderProjectStep(projectPosition);
+      '<div class="flex"><button id="toMachine" class="run">View ' +
+      (recording.threaded ? "threads" : "machine") +
+      "</button>" +
+      (recording.threaded
+        ? ""
+        : '<button id="resumeTrace" class="run">Resume calls</button>') +
+      "</div>";
+    $("#toMachine").onclick = openProjectTrace;
+    if ($("#resumeTrace"))
+      $("#resumeTrace").onclick = () => renderProjectStep(projectPosition);
     return;
   }
   projectPosition = n;
-  const e = projectSteps[n],
-    source = files[e.file],
-    lines = source.split("\n");
-  viewFile(
-    fileTypes.findIndex((f) => f[0] === e.file),
-    true,
-  );
-  const start = lines
-    .slice(0, e.line - 1)
-    .reduce((sum, s) => sum + s.length + 1, 0);
-  projectCode.focus({ preventScroll: true });
-  projectCode.setSelectionRange(
-    start,
-    start + (lines[e.line - 1] || "").length,
-  );
-  projectCode.scrollTop = Math.max(0, (e.line - 4) * 24);
+  const e = recording.events[n];
+  viewFile(e.file, true);
+  selectFileLine(e.line);
   const values = e.variables.map((v) => v.name + " = " + v.value);
   const fn = esc(e.fn);
   const note =
@@ -376,18 +661,110 @@ function renderProjectStep(n) {
       loop: "Start a loop iteration.",
     }[e.action] || "Follow the highlighted statement.";
   el.innerHTML = `<div class="flex"><button class="icon" id="prevCall" aria-label="Previous call step">${icon("step-back")}</button>
- <span class="kicker">${esc(e.file)} · L${e.line} · ${n + 1} / ${projectSteps.length}</span>
- <button class="icon" id="nextCall" aria-label="Next call step">${icon("step-forward")}</button></div>
+ <span class="kicker">${esc(e.file)} · L${e.line} · ${n + 1} / ${recording.events.length}</span>
+ <button class="icon" id="nextCall" aria-label="Next call step">${icon("step-forward")}</button>
+ <button id="toMachine" class="run">Machine view</button></div>
  <p>${note}</p><div class="callValues">${esc(values.join(" · "))}${e.io ? " · Output " + esc(e.io.slice(-80)) : ""}</div>`;
+  $("#toMachine").onclick = openProjectTrace;
   $("#prevCall").disabled = n === 0;
-  $("#nextCall").disabled = n === projectSteps.length - 1;
+  $("#nextCall").disabled = n === recording.events.length - 1;
   $("#prevCall").onclick = () => renderProjectStep(n - 1);
   $("#nextCall").onclick = () => renderProjectStep(n + 1);
 }
-// Deep links make the two labs accessible directly from a saved lesson.
-function followLabLink() {
-  if (location.hash === "#threads") openThreads();
-  if (location.hash === "#files") $("#filesNav").click();
+function selectFileLine(line) {
+  const lines = projectCode.value.split("\n");
+  const start = lines
+    .slice(0, line - 1)
+    .reduce((sum, s) => sum + s.length + 1, 0);
+  projectCode.focus({ preventScroll: true });
+  projectCode.setSelectionRange(start, start + (lines[line - 1] || "").length);
+  projectCode.scrollTop = Math.max(
+    0,
+    (line - 4) * parseFloat(getComputedStyle(projectCode).lineHeight),
+  );
 }
-window.addEventListener("hashchange", followLabLink);
-followLabLink();
+function editProjectFile(path, line) {
+  selected = path;
+  openFiles();
+  if (line) selectFileLine(line);
+  projectCode.scrollIntoView({ block: "nearest" });
+}
+function openProjectTrace() {
+  if (!recording) return;
+  closeFiles();
+  enterEditor(true);
+  document.body.classList.add("projectTrace");
+  threadMode(!!recording.threaded);
+  const traceFiles = $("#traceFiles");
+  traceFiles.replaceChildren();
+  for (const path of Object.keys(files)) {
+    const at = recording.events.findIndex((e) => e.file === path);
+    const b = document.createElement("button");
+    b.dataset.path = path;
+    b.textContent = path;
+    b.title =
+      at < 0
+        ? "Open in Files · no executed lines"
+        : "Jump to first execution · step " + (at + 1);
+    b.onclick = () => (at < 0 ? editProjectFile(path) : go(at));
+    traceFiles.append(b);
+  }
+  showTrace(recording, { ...files });
+  $("h1").textContent = templates[projectId].label;
+  $("#goal").textContent =
+    "Follow the highlighted file and line as control moves through your program.";
+  $("#number").textContent = "PROJECT";
+  $("#newProgram").textContent = "Back to files";
+  $("#editCode").textContent = "Edit file";
+  $("#number").onclick =
+    $("#editCode").onclick =
+    $("#newProgram").onclick =
+      () => editProjectFile(custom.file, custom.events[pos].line);
+  runButton.onclick = rerunProject;
+  if (!recording.threaded) step(projectPosition);
+  if (!narrow.matches) window.scrollTo(0, 0);
+}
+function rerunProject() {
+  if (!custom?.sources) return;
+  openFiles();
+  buildButton.click();
+  $("#buildLog").scrollIntoView({ block: "nearest" });
+}
+
+// Bring a single-file draft along without discarding any existing helpers.
+$("#toFiles").onclick = () => {
+  const source = cpp.value,
+    input = stdin.value;
+  function transfer() {
+    dialog.close();
+    openFiles("blank");
+    if (!Object.hasOwn(files, "main.cpp") && Object.keys(files).length >= 20) {
+      buildEnd("Remove one file before adding main.cpp to My project.", true);
+      return;
+    }
+    files["main.cpp"] = source;
+    selected = "main.cpp";
+    $("#fileInput").value = input;
+    projectInfo();
+    invalidate();
+    projectCode.focus({ preventScroll: true });
+  }
+  let old;
+  try {
+    old = JSON.parse(localStorage.getItem(projectKey("blank")));
+  } catch {}
+  if (
+    old &&
+    Object.hasOwn(old, "main.cpp") &&
+    old["main.cpp"] !== source &&
+    old["main.cpp"] !== templates.blank.files["main.cpp"]
+  ) {
+    modal(
+      "OPEN IN FILES",
+      "Replace main.cpp in My project?",
+      "<p>This copies your current thread program into My project. All other files stay as they are. To keep your current main.cpp, cancel and download its ZIP first.</p><div class='flex actions'><button class='secondary' id='cancelCopy'>Cancel</button><button class='primary' id='replaceMain'>Replace main.cpp</button></div>",
+    );
+    $("#cancelCopy").onclick = () => dialog.close();
+    $("#replaceMain").onclick = transfer;
+  } else transfer();
+};

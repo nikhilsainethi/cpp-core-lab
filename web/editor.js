@@ -8,7 +8,8 @@ const lessonRun = runButton.onclick,
 const lessonNav = $("#labNav").onclick,
   lessonInfo = $("#number").onclick;
 const coding = () => document.body.classList.contains("coding");
-const editorSource = () => (coding() ? cpp.value : current().src);
+const editorSource = () =>
+  custom?.sources ? custom.src : coding() ? cpp.value : current().src;
 const starter =
   '#include <iostream>\n\nint main() {\n    int value = 7;\n    value *= 2;\n    std::cout << value << "\\n";\n    return 0;\n}';
 const guideNode = $(".guide"),
@@ -30,9 +31,12 @@ function traceMessage(t, err = false) {
   out.scrollTop = 0;
 }
 function drawSource() {
-  const lines = cpp.value.split("\n");
-  $("#gutter").textContent = lines.map((_, i) => i + 1).join("\n");
-  $("#highlight").innerHTML =
+  highlightEditor(cpp, $("#gutter"), $("#highlight"));
+}
+function highlightEditor(field, gutter, highlight) {
+  const lines = field.value.split("\n");
+  gutter.textContent = lines.map((_, i) => i + 1).join("\n");
+  highlight.innerHTML =
     lines
       .map((s) =>
         s.trim().startsWith("//")
@@ -40,14 +44,13 @@ function drawSource() {
           : syntax(s),
       )
       .join("\n") + "\n";
-  syncScroll();
+  syncScroll(field, gutter, highlight);
 }
-function syncScroll() {
-  $("#highlight").scrollTop = cpp.scrollTop;
-  $("#highlight").scrollLeft = cpp.scrollLeft;
-  $("#gutter").scrollTop = cpp.scrollTop;
+function syncScroll(field, gutter, highlight) {
+  highlight.scrollTop = gutter.scrollTop = field.scrollTop;
+  highlight.scrollLeft = field.scrollLeft;
 }
-cpp.onscroll = syncScroll;
+cpp.onscroll = () => syncScroll(cpp, $("#gutter"), $("#highlight"));
 function saveDraft() {
   try {
     localStorage.setItem(
@@ -92,16 +95,23 @@ function writeMode() {
   cpp.focus({ preventScroll: true });
   threadMode(isThreadProgram(cpp.value));
 }
-function enterEditor(blank, preset = null) {
+function enterEditor(blank, preset = null, example = null) {
   key =
     "corelab.program." +
-    (preset !== null ? "thread" + preset : blank ? "blank" : index);
+    (example
+      ? "basics" + example.id
+      : preset !== null
+        ? "thread" + preset
+        : blank
+          ? "blank"
+          : index);
   let draft;
   try {
-    draft = JSON.parse(localStorage.getItem(key));
+    if (!example) draft = JSON.parse(localStorage.getItem(key));
   } catch {}
-  const original =
-    preset !== null
+  const original = example
+    ? example.source
+    : preset !== null
       ? threadStarters[preset].source
       : blank
         ? starter
@@ -147,6 +157,12 @@ function enterEditor(blank, preset = null) {
   }
 }
 function leaveEditor() {
+  document.body.classList.remove("projectTrace");
+  $("#editorName").textContent = "main.cpp";
+  $("#download").title = "Download main.cpp";
+  $("#traceFiles").replaceChildren();
+  $("#newProgram").onclick = () =>
+    coding() ? leaveEditor() : enterEditor(true);
   threadMode(false);
   cancelRun();
   custom = null;
@@ -169,30 +185,32 @@ function leaveEditor() {
 }
 $("#newProgram").onclick = () => (coding() ? leaveEditor() : enterEditor(true));
 $("#editCode").onclick = () => enterEditor(false);
-cpp.onkeydown = (e) => {
+function editorKeys(e, field, run) {
+  if (field.readOnly) return;
   if (e.key === "Tab" && !e.shiftKey) {
     e.preventDefault();
-    cpp.setRangeText("    ", cpp.selectionStart, cpp.selectionEnd, "end");
-    cpp.oninput();
+    field.setRangeText("    ", field.selectionStart, field.selectionEnd, "end");
+    field.oninput();
   } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
-    runCustom();
+    run();
   } else if (e.key === "Enter" && !e.shiftKey) {
-    const before = cpp.value.slice(0, cpp.selectionStart).split("\n").pop();
+    const before = field.value.slice(0, field.selectionStart).split("\n").pop();
     const indent =
       before.match(/^\s*/)[0] + (before.trimEnd().endsWith("{") ? "    " : "");
     if (indent) {
       e.preventDefault();
-      cpp.setRangeText(
+      field.setRangeText(
         "\n" + indent,
-        cpp.selectionStart,
-        cpp.selectionEnd,
+        field.selectionStart,
+        field.selectionEnd,
         "end",
       );
-      cpp.oninput();
+      field.oninput();
     }
   }
-};
+}
+cpp.onkeydown = (e) => editorKeys(e, cpp, runCustom);
 function setBusy(value) {
   busy = value;
   cpp.readOnly = stdin.readOnly = value;
@@ -419,10 +437,12 @@ function summarize(event, previous) {
     clip(io.trim().slice(-13) || "idle"),
   ];
 }
-function showTrace(data) {
+function showTrace(data, sources = null) {
   const src = cpp.value;
   const events = data.events.filter(
-    (e) => e.line > 0 && e.line <= src.split("\n").length,
+    (e) =>
+      e.line > 0 &&
+      e.line <= (sources ? sources[e.file] || "" : src).split("\n").length,
   );
   if (!events.length) {
     traceMessage("No statements were traced.", true);
@@ -431,6 +451,7 @@ function showTrace(data) {
   custom = {
     src,
     events,
+    sources,
     threaded: data.threaded,
     steps: events.map((e, i) =>
       data.threaded ? describeThread(e) : summarize(e, events[i - 1]),
@@ -438,23 +459,7 @@ function showTrace(data) {
   };
   $("#writer").hidden = true;
   $("#source").hidden = false;
-  const activeLines = new Set(events.map((e) => e.line));
-  $("#source").innerHTML =
-    '<div class="listing">' +
-    src
-      .split("\n")
-      .map(
-        (s, i) =>
-          '<div class="row" ' +
-          (activeLines.has(i + 1) ? 'data-line="' + (i + 1) + '"' : "") +
-          '><span class="ln">' +
-          (i + 1) +
-          '</span><span class="statement">' +
-          syntax(s) +
-          "</span></div>",
-      )
-      .join("") +
-    "</div>";
+  if (!sources) listSource(src, events);
   $("#editCode").textContent = "Edit code";
   $("#scrub").max = events.length - 1;
   controls().forEach((b) => (b.disabled = false));
@@ -527,5 +532,27 @@ function paintWatch(i) {
     esc(fn) +
     '() · WASM</div><div class="cells">' +
     (cells || "<p>No initialized locals in view yet.</p>") +
+    "</div>";
+}
+
+function listSource(src, events, file) {
+  const activeLines = new Set(
+    events.filter((e) => !file || e.file === file).map((e) => e.line),
+  );
+  $("#source").innerHTML =
+    '<div class="listing">' +
+    src
+      .split("\n")
+      .map(
+        (s, i) =>
+          '<div class="row" ' +
+          (activeLines.has(i + 1) ? 'data-line="' + (i + 1) + '"' : "") +
+          '><span class="ln">' +
+          (i + 1) +
+          '</span><span class="statement">' +
+          syntax(s) +
+          "</span></div>",
+      )
+      .join("") +
     "</div>";
 }

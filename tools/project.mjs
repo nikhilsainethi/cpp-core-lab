@@ -1,3 +1,4 @@
+import { prepareWorkers, threadedSource, threadTrace } from "./concurrent.mjs";
 import { instrument, decode } from "./instrument.mjs";
 import {
   createToolchain,
@@ -5,8 +6,63 @@ import {
   CLANG_DRIVER_DEFAULT_ARGS,
 } from "@live-codes/clang-wasm/toolchain";
 let number = 0;
-export async function buildProject(baseUrl, files, progress, trace) {
-  const points = [];
+export async function buildProject(
+  baseUrl,
+  files,
+  progress,
+  trace,
+  schedule = 0,
+  input = "",
+) {
+  const points = [],
+    paths = Object.keys(files);
+  if (
+    !paths.length ||
+    paths.length > 20 ||
+    paths.some(
+      (p) =>
+        !/^[A-Za-z_][A-Za-z0-9_-]{0,47}\.(cpp|hpp)$/.test(p) ||
+        typeof files[p] !== "string" ||
+        files[p].length > 32000,
+    )
+  )
+    throw Error(
+      "Use up to 20 .cpp and .hpp files with simple names, each under 32,001 characters.",
+    );
+  const sources = paths.filter((p) => p.endsWith(".cpp"));
+  if (!sources.length)
+    throw Error("Create a .cpp file with an int main() function.");
+  const threaded = Object.values(files).some((s) =>
+    /#\s*include\s*[<"](thread|mutex)[>"]|\bstd::thread\b/.test(s),
+  );
+  if (threaded && !trace)
+    throw Error("Thread projects need the scheduler. Turn on Trace calls.");
+  const model = threaded ? prepareWorkers(trace.parser, files) : null;
+  function transform(file) {
+    const source = files[file];
+    if (!trace) return source;
+    try {
+      if (model)
+        return threadedSource(
+          trace.parser,
+          source,
+          trace.token,
+          schedule,
+          model[file],
+        );
+      const part = instrument(
+        trace.parser,
+        source,
+        trace.token,
+        points.length,
+        file.endsWith(".hpp"),
+      );
+      points.push(...part.points.map((p) => ({ ...p, file })));
+      return part.code.replace('#line 1 "main.cpp"', '#line 1 "' + file + '"');
+    } catch (e) {
+      throw Error(file + " · " + e.message);
+    }
+  }
   const tool = await createToolchain({ baseUrl });
   const { runtime } = tool;
   const folder = "lesson" + ++number + "/";
@@ -16,25 +72,14 @@ export async function buildProject(baseUrl, files, progress, trace) {
   try {
     return await tool.lock(async () => {
       const built = await tool.captureCompilerOutput(async () => {
-        tool.addFile(folder + "counter.hpp", files["counter.hpp"]);
-        for (const name of ["main", "counter"]) {
-          stage = name + ".cpp";
-          progress("Compiling " + stage + "…");
+        for (const header of paths.filter((p) => p.endsWith(".hpp")))
+          tool.addFile(folder + header, transform(header));
+        for (const file of sources) {
+          stage = file;
+          progress("Compiling " + file + "…");
+          const name = file.slice(0, -4);
           const obj = folder + name + ".o";
-          let code = files[stage];
-          if (trace) {
-            const part = instrument(
-              trace.parser,
-              code,
-              trace.token,
-              points.length,
-            );
-            code = part.code.replace(
-              '#line 1 "main.cpp"',
-              '#line 1 "' + stage + '"',
-            );
-            points.push(...part.points.map((p) => ({ ...p, file: stage })));
-          }
+          const code = transform(file);
           await runtime.compile({
             input: folder + stage,
             code,
@@ -51,7 +96,7 @@ export async function buildProject(baseUrl, files, progress, trace) {
           sizes[name + ".o"] = runtime.memfs.getFileContents(obj).length;
         }
         stage = "link";
-        progress("Linking both object files…");
+        progress("Linking object files…");
         await runtime.link(objects, folder + "service.wasm");
       });
       if (built.error)
@@ -79,9 +124,28 @@ export async function buildProject(baseUrl, files, progress, trace) {
           format: "wasi-core-wasm",
           fileName: "service.wasm",
         },
-        { args: [], stdout: write, stderr: write, stdin: () => null },
+        {
+          args: [],
+          stdout: write,
+          stderr: write,
+          stdin: () => {
+            const chunk = input;
+            input = null;
+            return chunk || null;
+          },
+        },
       );
-      const details = trace ? decode(output, trace.token, points) : { output };
+      const details = model
+        ? threadTrace(output, trace.token, paths)
+        : trace
+          ? decode(output, trace.token, points)
+          : { output };
+      if (model)
+        for (const event of details.events) {
+          event.functionName = model[event.file]?.functions.find(
+            (f) => f.first <= event.line && event.line <= f.last,
+          )?.name;
+        }
       return { project: true, sizes, ...details, exit: result.exitCode };
     });
   } finally {

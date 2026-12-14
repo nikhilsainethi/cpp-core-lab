@@ -148,6 +148,53 @@ int main(){
   const missing = await runCase({ files });
   assert.match(missing.error, /undefined symbol: increment/);
   console.log("Project compilation and linking checks passed.");
+  const service = {};
+  for (const file of ["main.cpp", "service.hpp", "worker.cpp", "metrics.cpp"])
+    service[file] = await readFile("examples/service/" + file, "utf8");
+  const ok = await runCase({ files: service });
+  assert.equal(ok.output, "5\n", ok.error);
+  assert.equal(ok.races, 0);
+  assert(
+    ok.events.some((e) => e.file === "metrics.cpp" && e.action === "blocked"),
+  );
+  assert(
+    ok.events.some(
+      (e) =>
+        e.file === "worker.cpp" &&
+        e.functionName === "serve" &&
+        e.action === "loop",
+    ),
+  );
+  for (const e of ok.events)
+    assert(
+      e.line > 0 && e.line <= service[e.file].split("\n").length,
+      e.file + ":" + e.line,
+    );
+  service["metrics.cpp"] = service["metrics.cpp"].replace(
+    "std::lock_guard lock(gate);",
+    "",
+  );
+  const racyService = await runCase({ files: service });
+  assert.equal(racyService.output, "3\n", racyService.error);
+  assert(racyService.races > 0);
+  const handmade = await runCase({
+    files: {
+      "api.hpp":
+        "#pragma once\ninline void bump(int& count) { ++count; }\nvoid handle(int& count);",
+      "handle.cpp":
+        '#include "api.hpp"\nvoid handle(int& count) { bump(count); }',
+      "runner.cpp":
+        '#include <thread>\n#include <iostream>\n#include "api.hpp"\nint main() { int n=0; std::cin >> n; std::thread worker(handle,std::ref(n));worker.join();std::cout << n; }',
+    },
+    input: "17",
+  });
+  assert.equal(handmade.output, "18", handmade.error);
+  assert(handmade.events.some((e) => e.file === "api.hpp" && e.line === 2));
+  assert.match(
+    (await runCase({ files: { "../broken.cpp": "" } })).error,
+    /simple names/,
+  );
+  console.log("Service, race, header and custom file checks passed.");
 } finally {
   globalThis.process = host;
 }

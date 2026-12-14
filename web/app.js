@@ -160,7 +160,11 @@ $("#source").onclick = (e) => {
   const row = e.target.closest("[data-line]");
   if (row) {
     stop();
-    const target = current().steps.findIndex((a) => a[0] === +row.dataset.line);
+    const target = current().steps.findIndex(
+      (a, i) =>
+        a[0] === +row.dataset.line &&
+        (!custom?.sources || custom.events[i].file === custom.file),
+    );
     if (state()[0] === +row.dataset.line) explainLine();
     else {
       step(target);
@@ -180,11 +184,33 @@ function step(n) {
   const m = current(),
     max = m.steps.length - 1;
   pos = Math.min(max, Math.max(0, n));
+  if (m.sources && m.file !== m.events[pos].file) {
+    m.file = m.events[pos].file;
+    m.src = m.sources[m.file];
+    $("#editorName").textContent = m.file;
+    $("#download").title = "Download " + m.file;
+    for (const b of $$("#traceFiles button")) {
+      b.classList.toggle("on", b.dataset.path === m.file);
+      if (b.dataset.path === m.file) {
+        const el = $("#traceFiles");
+        if (
+          b.offsetLeft < el.scrollLeft ||
+          b.offsetLeft + b.offsetWidth > el.scrollLeft + el.clientWidth
+        )
+          el.scrollLeft = b.offsetLeft - 8;
+      }
+    }
+    $("#source").scrollLeft = 0;
+    listSource(m.src, m.events, m.file);
+  }
   const [line, active, title, explain, ...values] = state();
   $("#scrub").value = pos;
   $("#scrub").style.setProperty("--pct", (pos / (max || 1)) * 100 + "%");
   $("#step").textContent = pos + 1 + " / " + (max + 1);
   $("#stepLabel").textContent = "STEP " + pad(pos + 1) + " · LINE " + line;
+  if (m.sources)
+    $("#stepLabel").textContent =
+      m.file + " · LINE " + line + " · STEP " + (pos + 1);
   $("#caption").textContent = title;
   $("#mobileLine").innerHTML = syntax(m.src.split("\n")[line - 1].trim());
   $("#explanation").innerHTML = rich(explain);
@@ -257,7 +283,12 @@ $("#expand").onclick = () => {
   label($("#expand"), big ? "Collapse machine view" : "Expand machine view");
 };
 document.addEventListener("keydown", (e) => {
-  if (dialog.open || e.target.matches("textarea") || $("#play").disabled)
+  if (
+    $("#lab").hidden ||
+    dialog.open ||
+    e.target.matches("textarea,select") ||
+    $("#play").disabled
+  )
     return;
   if (e.key === "Escape" && $(".expanded")) $("#expand").click();
   if (e.target.matches("input")) return;
@@ -275,7 +306,7 @@ function download(solution = false) {
       type: "text/plain",
     }),
   );
-  a.download = solution ? "solution.cpp" : "main.cpp";
+  a.download = solution ? "solution.cpp" : custom?.file || "main.cpp";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -283,9 +314,9 @@ $("#download").onclick = () => download();
 $("#copy").onclick = async () => {
   try {
     await navigator.clipboard.writeText(editorSource());
-    toast("Copied main.cpp");
+    toast("Copied " + (custom?.file || "main.cpp"));
   } catch {
-    toast("Clipboard unavailable. Download main.cpp instead.");
+    toast("Clipboard unavailable. Use Download instead.");
   }
 };
 async function run(solution, out, btn) {
@@ -333,6 +364,7 @@ dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close();
 };
 function loadMission(i) {
+  if (!$("#basicsLab").hidden) closeBasics();
   if (!$("#filesLab").hidden) closeFiles();
   if (document.body.classList.contains("coding")) leaveEditor();
   index = i;
@@ -344,7 +376,7 @@ function roadmap() {
   modal(
     "COURSE MAP",
     "Backend missions",
-    "<p>Start anywhere. Each two-part challenge earns 100 XP once.</p>" +
+    '<p>New to C++? <button id="beginMap">Start with Basics</button> before the missions. Each two-part mission earns 100 XP once.</p>' +
       course
         .map(
           (m, i) =>
@@ -352,6 +384,7 @@ function roadmap() {
         )
         .join(""),
   );
+  $("#beginMap").onclick = () => openBasics();
   $$(".mission").forEach(
     (el) => (el.onclick = () => loadMission(+el.dataset.id)),
   );
@@ -361,7 +394,7 @@ function progress() {
   modal(
     "LOCAL PROGRESS",
     done.length + " of " + course.length + " missions complete",
-    `<p>${done.length * 100} XP · ${streak()} day streak · Weekends are optional.</p>` +
+    `<p>${done.length * 100} XP · ${streak()} day streak · Weekends are optional.</p><h3>Basics · ${basicsDone.length}/${foundations.length}</h3><progress aria-label="Basics" value="${basicsDone.length}" max="${foundations.length}"></progress>` +
       [...new Set(course.map((m) => m.area))]
         .map((a) => {
           const ids = course
@@ -373,7 +406,12 @@ function progress() {
         .join("") +
       `<p class="hint">Progress is saved in this browser. Complete a challenge to extend your streak.</p><div class="flex actions"><button id="cont" class="primary">${todo === -1 ? "Review missions" : "Continue learning"} ${icon("arrow-right")}</button></div>`,
   );
-  $("#cont").onclick = () => (todo === -1 ? roadmap() : loadMission(todo));
+  if (!learnRoot.hidden && basicsDone.length < foundations.length) {
+    $("#cont").innerHTML = "Continue basics " + icon("arrow-right");
+    $("#cont").onclick = () =>
+      openBasics(foundations.findIndex((_, n) => !basicsDone.includes(n)));
+  } else
+    $("#cont").onclick = () => (todo === -1 ? roadmap() : loadMission(todo));
 }
 $("#progress").onclick = $("#xp").onclick = $("#streak").onclick = progress;
 $("#browse").onclick = $("#missions").onclick = $("#number").onclick = roadmap;
@@ -388,6 +426,7 @@ $("#help").onclick = () =>
     "QUICK START",
     "How to play",
     `
+ <h3>Start from zero</h3><p>In Basics, choose Next step to follow a line. Change the highlighted part under Your turn, check your answer and open the explained solution. Use Files → Worker service to trace a complete example across files.</p>
  <h3>Write your own C++</h3><p>Edit a mission or use Write C++ for your own draft. Run &amp; trace compiles a single C++20 file in your browser. Use Ctrl+Enter or ⌘+Enter to start. You can step through up to 400 events. Choose Threads for a simulated two-core schedule or Files to build a small multi-file project.</p>
  <h3>1. Follow the glowing part</h3><p>Press play or use ← and → to walk through the code. Select a traced line to jump there. Tap a component to inspect its state.</p>
  <h3>2. Read the result</h3><p>Guided missions offer example output. The editor runs your changes with Clang. Addresses shown are inside WebAssembly. The diagram is a teaching model of selected instructions. Real memory layouts and thread schedules can vary.</p>
@@ -710,7 +749,7 @@ function explainLine() {
   const [line, focus, title, body, ...values] = state(),
     code = current().src.split("\n")[line - 1].trim();
   modal(
-    "LINE " + line,
+    (custom?.file ? custom.file + " · " : "") + "LINE " + line,
     title,
     `<pre class="answerCode">${syntax(code)}</pre>
  <div class="inspect" style="--color:${parts[focus][1]}">${parts[focus][0]} ${icon("arrow-right")} ${esc(values[regions.indexOf(focus)])}</div>

@@ -26,7 +26,7 @@ function declarations(node) {
   }
   return vars;
 }
-export function instrument(parser, src, token, base = 0) {
+export function instrument(parser, src, token, base = 0, header = false) {
   const tree = parser.parse(src),
     points = [],
     edits = [];
@@ -148,7 +148,7 @@ export function instrument(parser, src, token, base = 0) {
       snap(block.endIndex - 1, block.lastChild, [], fn, "exit");
   }
   tree.delete();
-  let result = probes.replaceAll("@TRACE@", token) + "\n",
+  let result = header ? "" : probes.replaceAll("@TRACE@", token) + "\n",
     last = 0;
   for (const [at, change] of edits.sort((a, b) => a[0] - b[0])) {
     result += src.slice(last, at) + change;
