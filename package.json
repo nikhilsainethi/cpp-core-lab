@@ -4,7 +4,8 @@
   "description": "Learn how C++20 handles a backend request in 12 short, interactive missions. Start with one pointer, then work up to concurrent queues and tail latency. Each mission takes about 10–15 minutes and connects one idea to Python.",
   "scripts": {
     "test": "node tests/runtime.mjs",
-    "build": "node tools/build.mjs && python3 build.py"
+    "build": "node tools/build.mjs && python3 build.py",
+    "build:pages": "npm run build && python3 tools/site.py dist --pages"
   },
   "repository": {
     "type": "git",

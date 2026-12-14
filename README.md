@@ -113,6 +113,36 @@ Open [localhost on port 3000](http://localhost:3000). Set `CXX=clang++` if prefe
 
 To make a complete single-file download after building, run `python3 tools/portable.py CoreLab-offline.html`. Open that HTML in a recent browser with WebAssembly support. The smaller `corelab.html` contains the lessons alone. Static and offline guided missions show expected output. **Edit code** uses actual compilation in the full version.
 
+## GitHub Pages
+
+The `pages-site` branch contains only the static app and its compiler assets. The source lives on `main`. Publishing the site makes the built content readable by anyone. A private personal repository requires GitHub Pro for [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages).
+
+To enable hosting, open [Settings → Pages](https://github.com/nikhilsainethi/cpp-core-lab/settings/pages). Under **Build and deployment**, choose **Deploy from a branch**, select **pages-site** and **/ (root)**, then **Save**. Once the deployment succeeds, use the URL displayed by GitHub. The default project path is `/cpp-core-lab/`. The fragments `#basics` and `#service` open the first lessons and the worker service.
+
+To reproduce the build from a clean source checkout, install Node.js 22+ and Python 3.10+, then run the following commands. The last command needs Python Playwright and Chromium.
+
+```sh
+npm ci
+npm run build:pages
+python3 tests/pages.py
+```
+
+The local test mounts `dist/` at the project path, compiles a beginner program, checks a guided example and follows a lock in the worker service. Static mode needs no backend. The `.nojekyll` file keeps GitHub Pages from processing the generated files.
+
+Updates to `main` do not automatically change the published app. After testing, refresh the deployment branch from a clean build. Inspect the staged files before pushing, since everything on this branch will be public when Pages is enabled.
+
+```sh
+git fetch origin pages-site
+git worktree add --detach ../corelab-public FETCH_HEAD
+git -C ../corelab-public rm -r -- .
+cp -R dist/. ../corelab-public/
+git -C ../corelab-public add --all
+git -C ../corelab-public diff --cached --stat
+git -C ../corelab-public commit -m "Update CoreLab static build"
+git -C ../corelab-public push origin HEAD:pages-site
+git worktree remove ../corelab-public
+```
+
 ## A first mission
 
 1. Start at **Transfer ownership**. The integer 42 represents a tiny request. Find the arrow from the local pointer `request` to allocation A.

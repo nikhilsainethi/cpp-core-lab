@@ -9,3 +9,5 @@ corelab.html
 node_modules/
 web/runtime/
 /CoreLab-offline.html
+
+/dist/
