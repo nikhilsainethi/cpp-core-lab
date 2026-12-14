@@ -333,6 +333,7 @@ dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close();
 };
 function loadMission(i) {
+  if (!$("#filesLab").hidden) closeFiles();
   if (document.body.classList.contains("coding")) leaveEditor();
   index = i;
   dialog.close();
@@ -387,7 +388,7 @@ $("#help").onclick = () =>
     "QUICK START",
     "How to play",
     `
- <h3>Write your own C++</h3><p>Edit a mission or use Write C++ for your own draft. Run &amp; trace compiles a single C++20 file in your browser. Use Ctrl+Enter or ⌘+Enter to start. You can step through up to 400 events. WebAssembly runs single-threaded code. Threaded missions use guided traces.</p>
+ <h3>Write your own C++</h3><p>Edit a mission or use Write C++ for your own draft. Run &amp; trace compiles a single C++20 file in your browser. Use Ctrl+Enter or ⌘+Enter to start. You can step through up to 400 events. Choose Threads for a simulated two-core schedule or Files to build a small multi-file project.</p>
  <h3>1. Follow the glowing part</h3><p>Press play or use ← and → to walk through the code. Select a traced line to jump there. Tap a component to inspect its state.</p>
  <h3>2. Read the result</h3><p>Guided missions offer example output. The editor runs your changes with Clang. Addresses shown are inside WebAssembly. The diagram is a teaching model of selected instructions. Real memory layouts and thread schedules can vary.</p>
  <h3>3. Take the challenge</h3><p>Identify a component, then patch one line. Replay the solution to compare both paths. Download either file to try your own edits.</p>

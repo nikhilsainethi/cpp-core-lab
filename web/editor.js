@@ -59,6 +59,7 @@ function saveDraft() {
 cpp.oninput = () => {
   drawSource();
   saveDraft();
+  if (isThreadProgram(cpp.value) !== threaded) threadMode(!threaded);
 };
 stdin.oninput = saveDraft;
 function writeMode() {
@@ -83,20 +84,28 @@ function writeMode() {
   $("#stepLabel").textContent = "C++20 · CLANG";
   $("#caption").textContent = "Ready to trace";
   $("#explanation").textContent =
-    "Write a single-threaded program and press Run & trace. The compiler loads in your browser on first use. Use Ctrl + Enter or ⌘ + Enter to run.";
+    "Write a program and press Run & trace. Include <thread> for the scheduler. The compiler loads in your browser on first use. Use Ctrl + Enter or ⌘ + Enter to run.";
   $("#explain").hidden = true;
   $("#mobileLine").textContent = "";
   traceMessage("Your program and input stay in this browser.");
   drawSource();
   cpp.focus({ preventScroll: true });
+  threadMode(isThreadProgram(cpp.value));
 }
-function enterEditor(blank) {
-  key = "corelab.program." + (blank ? "blank" : index);
+function enterEditor(blank, preset = null) {
+  key =
+    "corelab.program." +
+    (preset !== null ? "thread" + preset : blank ? "blank" : index);
   let draft;
   try {
     draft = JSON.parse(localStorage.getItem(key));
   } catch {}
-  const original = blank ? starter : course[index].src;
+  const original =
+    preset !== null
+      ? threadStarters[preset].source
+      : blank
+        ? starter
+        : course[index].src;
   cpp.value = draft?.source ?? original;
   stdin.value = draft?.input ?? "";
   document.body.classList.add("coding");
@@ -130,12 +139,15 @@ function enterEditor(blank) {
     };
   };
   writeMode();
+  if (preset !== null) markPreset(preset);
+  else markPreset(-1);
   if (blank && !draft) {
     cpp.setSelectionRange(0, 0);
     cpp.focus({ preventScroll: true });
   }
 }
 function leaveEditor() {
+  threadMode(false);
   cancelRun();
   custom = null;
   document.body.classList.remove("coding");
@@ -184,6 +196,7 @@ cpp.onkeydown = (e) => {
 function setBusy(value) {
   busy = value;
   cpp.readOnly = stdin.readOnly = value;
+  $("#schedule").disabled = value;
   $("#editCode").disabled = value;
   runButton.innerHTML = value ? "Stop" : idleText;
 }
@@ -213,12 +226,12 @@ function runCustom() {
     return;
   }
   if (
-    /#\s*include\s*[<"](thread|mutex|future|condition_variable|pthread.h)[>"]/.test(
+    /#\s*include\s*[<"](future|condition_variable|pthread.h)[>"]/.test(
       cpp.value,
     )
   ) {
     traceMessage(
-      "This WebAssembly compiler is single-threaded. Use the guided trace for threads, or download main.cpp and compile with g++ -std=c++20 -pthread.",
+      "This model supports std::thread, mutexes, joins and integer atomics. Download this file for other threading APIs.",
       true,
     );
     return;
@@ -263,7 +276,11 @@ function runCustom() {
       }
       showTrace(data);
     };
-    worker.postMessage({ source: cpp.value, input: stdin.value });
+    worker.postMessage({
+      source: cpp.value,
+      input: stdin.value,
+      schedule: Number($("#schedule").value),
+    });
     timeoutRun = setTimeout(
       () => failed("Time limit reached. Check loops and retry."),
       90000,
@@ -414,7 +431,10 @@ function showTrace(data) {
   custom = {
     src,
     events,
-    steps: events.map((e, i) => summarize(e, events[i - 1])),
+    threaded: data.threaded,
+    steps: events.map((e, i) =>
+      data.threaded ? describeThread(e) : summarize(e, events[i - 1]),
+    ),
   };
   $("#writer").hidden = true;
   $("#source").hidden = false;
@@ -439,7 +459,7 @@ function showTrace(data) {
   $("#scrub").max = events.length - 1;
   controls().forEach((b) => (b.disabled = false));
   $("#explain").hidden = false;
-  customStatus("Clang · Wasm");
+  customStatus(data.threaded ? "Simulated · 2 cores" : "Clang · Wasm");
   watch.hidden = false;
   traceMessage(
     (data.output || "(no output)").trimEnd() +
@@ -449,10 +469,30 @@ function showTrace(data) {
       events.length +
       " steps",
   );
+  if (data.threaded) {
+    threadMode(true);
+    const last = events.at(-1);
+    if (last.action === "deadlock")
+      traceMessage("Deadlock · No thread can continue", true);
+    else if (data.races)
+      traceMessage(
+        "Data race · Model output " +
+          (data.output.trim() || "—") +
+          " · " +
+          events.length +
+          " steps",
+        true,
+      );
+    else if (data.exit === 2) traceMessage(describeThread(last)[3], true);
+  }
   step(0);
   if (narrow.matches) $(".hardware").scrollIntoView({ block: "start" });
 }
 function paintWatch(i) {
+  if (custom.threaded) {
+    paintCores(custom.events[i], i);
+    return;
+  }
   const { variables: vars, fn } = custom.events[i];
   const before = custom.events[i - 1]?.variables || [];
   const cells = vars

@@ -26,7 +26,9 @@
         <nav>
           <button id="labNav" class="selected">
             <i data-icon="square-terminal"></i>Playground</button
-          ><button id="missions"><i data-icon="map"></i>Missions</button
+          ><button id="threadsNav"><i data-icon="cpu"></i>Threads</button>
+          <button id="filesNav"><i data-icon="layers"></i>Files</button>
+          <button id="missions"><i data-icon="map"></i>Missions</button
           ><button id="progress">
             <i data-icon="chart-no-axes-column"></i>Progress
           </button>
@@ -63,6 +65,23 @@
           </button>
           <button class="primary" id="challenge">
             Start challenge <i data-icon="arrow-right"></i>
+          </button>
+        </div>
+      </section>
+      <section id="threadTools" hidden>
+        <div class="flex">
+          <span class="kicker">EXAMPLES</span>
+          <div id="presets"></div>
+        </div>
+        <div class="flex">
+          <label for="schedule">Schedule</label>
+          <select id="schedule">
+            <option value="0">Round robin</option>
+            <option value="1">First worker first</option>
+            <option value="2">Last worker first</option>
+          </select>
+          <button id="limits" class="icon" title="How thread simulation works">
+            <i data-icon="circle-help"></i>
           </button>
         </div>
       </section>
@@ -136,8 +155,8 @@
         </section>
         <section class="panel hardware" aria-label="Hardware simulator">
           <div class="panelTitle">
-            <i data-icon="cpu"></i>Machine view<span class="hintPart"
-              >Select a part to inspect</span
+            <i data-icon="cpu"></i><span id="viewTitle">Machine view</span
+            ><span class="hintPart">Select a part to inspect</span
             ><span class="spacer"></span
             ><span class="live"><b></b>Live trace</span
             ><button id="expand" class="icon" title="Expand machine view">
@@ -145,6 +164,7 @@
             </button>
           </div>
           <div id="diagram"></div>
+          <div id="cores" hidden></div>
           <div class="controls">
             <button id="reset" class="icon" title="Restart trace">
               <i data-icon="rotate-ccw"></i>
@@ -219,6 +239,7 @@
         ><button id="forward"></button>
       </footer>
     </main>
+    <main id="filesLab" class="wrap" hidden></main>
     <dialog><div id="modal"></div></dialog>
     <div id="toast" role="status"></div>
     <script src="icons.js"></script>
@@ -227,5 +248,7 @@
     <script src="visual.js"></script>
     <script src="app.js"></script>
     <script src="editor.js"></script>
+    <script src="threads.js"></script>
+    <script src="files.js"></script>
   </body>
 </html>

@@ -70,6 +70,84 @@ try {
   assert.equal(inf.limited, true, inf.error);
   assert.equal(inf.events.length, 400);
   console.log("C++ editor tests passed.");
+  const runCase = async (data) => {
+    let result;
+    globalThis.postMessage = (msg) => {
+      if (!msg.status) result = msg;
+    };
+    await self.onmessage({ data });
+    return result;
+  };
+  const race = `#include <iostream>
+#include <thread>
+int main(){
+ int n=0;
+ auto increment=[&]{ ++n; };
+ std::thread a(increment), b(increment);
+ a.join(); b.join();
+ std::cout<<n;
+}`;
+  const interleaved = await runCase({ source: race, schedule: 0 });
+  const serial = await runCase({ source: race, schedule: 1 });
+  assert.equal(interleaved.output, "1", interleaved.error);
+  assert.equal(serial.output, "2", serial.error);
+  assert(interleaved.races > 0 && serial.races > 0);
+  const locked = await run(`#include <thread>
+#include <mutex>
+#include <iostream>
+std::mutex mx;
+void worker(int& x) {
+ for (int i=0;i<2;++i) {
+    std::lock_guard<std::mutex> guard(mx);
+    ++x;
+ }
+}
+int main(){
+ int x=0;
+ std::thread a(worker,std::ref(x)), b(worker,std::ref(x));
+ a.join();b.join();std::cout<<x;
+}`);
+  assert.equal(locked.output, "4", locked.error);
+  assert.equal(locked.races, 0);
+  assert(locked.events.some((e) => e.action === "blocked"));
+  const dead = await run(`#include <thread>
+#include <mutex>
+int main(){
+ std::mutex m,n;
+ std::thread a([&]{std::lock_guard first(m);std::lock_guard second(n);});
+ std::thread b([&]{std::lock_guard first(n);std::lock_guard second(m);});
+ a.join(); b.join();
+}`);
+  assert.equal(dead.events?.at(-1).action, "deadlock", dead.error);
+  for (const [mission, expected] of [
+    ["06", "21"],
+    ["07", "2"],
+    ["08", "2"],
+    ["11", "7"],
+  ]) {
+    const result = await run(
+      await readFile("lessons/" + mission + "/main.cpp", "utf8"),
+    );
+    assert.equal(result.output, expected, result.error);
+    assert.equal(result.races, 0);
+  }
+  console.log("Scheduler and synchronization checks passed.");
+  const files = {
+    "main.cpp":
+      '#include "counter.hpp"\n#include <iostream>\nint main(){std::cout<<increment(14);}',
+    "counter.hpp": "#pragma once\nint increment(int n);",
+    "counter.cpp": '#include "counter.hpp"\nint increment(int n){return n+1;}',
+  };
+  const linked = await runCase({ files, follow: true });
+  assert.equal(linked.output, "15", linked.error);
+  assert(linked.sizes["counter.o"] > 0);
+  assert(
+    linked.events.some((e) => e.file === "counter.cpp" && e.fn === "increment"),
+  );
+  files["counter.cpp"] = "int other(){return 3;}";
+  const missing = await runCase({ files });
+  assert.match(missing.error, /undefined symbol: increment/);
+  console.log("Project compilation and linking checks passed.");
 } finally {
   globalThis.process = host;
 }

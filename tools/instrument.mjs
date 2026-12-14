@@ -26,7 +26,7 @@ function declarations(node) {
   }
   return vars;
 }
-export function instrument(parser, src, token) {
+export function instrument(parser, src, token, base = 0) {
   const tree = parser.parse(src),
     points = [],
     edits = [];
@@ -34,7 +34,7 @@ export function instrument(parser, src, token) {
     edits.push([offset, s]);
   }
   function snap(at, node, locals, fn, action) {
-    const id = points.length;
+    const id = base + points.length;
     const code = node.text.split("\n")[0].trim().slice(0, 130);
     points.push({ line: node.startPosition.row + 1, fn, action, code });
     const vars = [...new Set(locals.filter((v) => !v.startsWith("?")))].slice(

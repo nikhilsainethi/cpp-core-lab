@@ -1,3 +1,5 @@
+import { buildProject } from "./project.mjs";
+import { threadedSource, threadTrace } from "./concurrent.mjs";
 import { createCompiler } from "@live-codes/clang-wasm";
 import { Parser, Language } from "web-tree-sitter";
 import { instrument, decode } from "./instrument.mjs";
@@ -14,13 +16,45 @@ async function init() {
     std: "gnu++20",
     onProgress: (v) => progress("Loading Clang · " + Math.round(v * 100) + "%"),
   });
-  return { parser, compiler };
+  return { parser, compiler, baseUrl: root.href };
 }
-self.onmessage = async ({ data: { source, input } }) => {
+self.onmessage = async ({
+  data: { source, input, schedule, files, follow },
+}) => {
   try {
-    const { parser, compiler } = await (runtime ??= init());
+    const { parser, compiler, baseUrl } = await (runtime ??= init());
+    if (files) {
+      postMessage(
+        await buildProject(
+          baseUrl,
+          files,
+          progress,
+          follow
+            ? {
+                parser,
+                token:
+                  "@CL" + crypto.getRandomValues(new Uint32Array(1))[0] + "@",
+              }
+            : null,
+        ),
+      );
+      return;
+    }
     progress("Compiling main.cpp…");
     const token = "@CL" + crypto.getRandomValues(new Uint32Array(1))[0] + "@";
+    if (/#\s*include\s*[<"](thread|mutex)[>"]|\bstd::thread\b/.test(source)) {
+      const transformed = threadedSource(parser, source, token, schedule);
+      const result = await compiler.run(transformed, input);
+      if (result.errors.length)
+        throw Error(
+          "Thread model · " + result.errors.join("\n").slice(0, 2800),
+        );
+      postMessage({
+        ...threadTrace(result.output, token),
+        exit: result.exitCode,
+      });
+      return;
+    }
     const { code, points } = instrument(parser, source, token);
     let result = await compiler.run(code, input);
     if (result.errors.length) {
