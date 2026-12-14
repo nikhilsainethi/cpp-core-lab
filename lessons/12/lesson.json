@@ -1,0 +1,92 @@
+{
+  "title": "Audit tail latency",
+  "area": "Performance",
+  "goal": "Calculate a nearest-rank percentile from a batch of request times.",
+  "bridge": "Like Python’s sorted(), sorting takes work. std::sort mutates a range in place. Use a private sample buffer so readers never see a partially sorted range.",
+  "output": "5",
+  "steps": [
+    [
+      6,
+      "heap",
+      "Collect ten samples",
+      "One request took 90 ms. The others took between 1 and 9 ms.",
+      "n = 10",
+      "ingest",
+      "10 samples",
+      "idle"
+    ],
+    [
+      8,
+      "cpu",
+      "Sort the sample",
+      "The processor reorders the vector’s elements in ascending order. The outlier moves to the end.",
+      "n = 10",
+      "sort",
+      "1 … 90",
+      "idle"
+    ],
+    [
+      9,
+      "stack",
+      "Choose the percentile",
+      "This program starts at the 50th percentile. Nearest rank uses a one-based position.",
+      "p = 50",
+      "load",
+      "1 … 90",
+      "idle"
+    ],
+    [
+      10,
+      "cpu",
+      "Round up the rank",
+      "For these small inputs integer division after adding 99 computes ceil(p × n / 100). The rank is 5.",
+      "rank = 5",
+      "divide",
+      "1 … 90",
+      "idle"
+    ],
+    [
+      11,
+      "io",
+      "Report the median rank",
+      "Index 4 gives 5 ms. This particular percentile definition does not average the middle pair.",
+      "index = 4",
+      "read",
+      "1 … 90",
+      "5 ms"
+    ]
+  ],
+  "question": "Which unit performs the comparison work when sorting samples?",
+  "answer": "cpu",
+  "why": "The processor executes the comparisons and moves. The vector stores data in dynamic memory.",
+  "task": "Expose the slow request by reporting p95 using the same nearest-rank definition.",
+  "old": "unsigned p = 50;",
+  "options": [
+    "unsigned p = 90;",
+    "unsigned p = 5;",
+    "unsigned p = 95;"
+  ],
+  "correct": 2,
+  "solution": "The rank is ceil(9.5) = 10. Index 9 gives 90 ms. A ten-sample p95 is noisy. Use larger windows and aggregatable histograms in production, and guard against empty samples and arithmetic overflow.",
+  "solout": "90",
+  "replay": [
+    [
+      "Order the requests",
+      "1 … 5 … 9, 90",
+      "1 … 5 … 9, 90",
+      "Both programs sort ten durations. The slowest sample is at index 9."
+    ],
+    [
+      "Calculate nearest rank",
+      "50% × 10|rank 5",
+      "95% × 10|9.5 → rank 10",
+      "The calculation rounds up to a one-based rank."
+    ],
+    [
+      "Read rank minus one",
+      "ms[4] → 5 ms",
+      "ms[9] → 90 ms",
+      "The middle rank hides a slow request. At this sample size the p95 selects the maximum."
+    ]
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "title": "Eliminate a payload copy",
+  "area": "Performance",
+  "goal": "Find an unnecessary deep copy in a hot request handler.",
+  "bridge": "Python passes an object reference by assignment. Passing a C++ vector lvalue by value copies its elements into an independent vector.",
+  "output": "1",
+  "steps": [
+    [
+      11,
+      "heap",
+      "Build the payload",
+      "body owns a contiguous block of 4096 bytes. Its nonempty data pointer identifies this storage.",
+      "body → A",
+      "fill",
+      "A · 4 KiB",
+      "idle"
+    ],
+    [
+      12,
+      "cpu",
+      "Pass two arguments",
+      "Both expressions name body. The parameter types decide whether to copy or borrow.",
+      "body → A",
+      "call",
+      "A · 4 KiB",
+      "idle"
+    ],
+    [
+      6,
+      "heap",
+      "Copy the first argument",
+      "data is a by-value copy of an lvalue. src is a reference to the original.",
+      "data → B",
+      "copy",
+      "A + B",
+      "idle"
+    ],
+    [
+      7,
+      "cpu",
+      "Compare addresses",
+      "The two live nonempty vectors use different buffers. The comparison returns true.",
+      "src → A",
+      "compare",
+      "A + B",
+      "idle"
+    ],
+    [
+      12,
+      "io",
+      "Print the diagnostic",
+      "The temporary copy is destroyed by the end of the statement. The true result prints as 1.",
+      "body → A",
+      "return",
+      "A · 4 KiB",
+      "1"
+    ]
+  ],
+  "question": "Where is the redundant 4096-byte payload stored?",
+  "answer": "heap",
+  "why": "Each nonempty vector in this example has its own dynamic buffer.",
+  "task": "Borrow the first argument as read-only data. Make the diagnostic print 0 without changing the comparison.",
+  "old": "Bytes data",
+  "options": [
+    "const Bytes data",
+    "const Bytes& data",
+    "Bytes&& data"
+  ],
+  "correct": 1,
+  "solution": "const Bytes& binds to the existing body without copying. A const by-value parameter still copies. An rvalue reference cannot bind to this lvalue. Do not retain the reference beyond the lifetime of body.",
+  "solout": "0",
+  "replay": [
+    [
+      "Create the request",
+      "body → A|4 KiB",
+      "body → A|4 KiB",
+      "The original body owns one contiguous payload."
+    ],
+    [
+      "Bind the parameters",
+      "src → A|data → B",
+      "src → A|data → A",
+      "A by-value vector parameter duplicates A into B. A const reference reads the original buffer directly."
+    ],
+    [
+      "Compare addresses",
+      "B ≠ A → 1",
+      "A = A → 0",
+      "The diagnostic reports whether storage differs. The patch avoids the extra 4096-byte copy."
+    ]
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "title": "Keep a label alive",
+  "area": "Memory ownership",
+  "goal": "Keep a route name valid when a request buffer gets reused.",
+  "bridge": "A Python string slice gives you an immutable value. A C++ string_view borrows characters and observes changes in the original storage.",
+  "output": "/vpi",
+  "steps": [
+    [
+      6,
+      "stack",
+      "Store a path",
+      "The local string owns its characters. A short string may fit inside the string object.",
+      "path = /api",
+      "init",
+      "unused",
+      "idle"
+    ],
+    [
+      7,
+      "stack",
+      "Borrow characters",
+      "The view keeps an address and a length. It does not keep path alive.",
+      "label → path",
+      "borrow",
+      "unused",
+      "idle"
+    ],
+    [
+      8,
+      "cpu",
+      "Reuse the buffer",
+      "Changing one existing character leaves the address valid. The view now sees /vpi.",
+      "path = /vpi",
+      "write",
+      "unused",
+      "idle"
+    ],
+    [
+      9,
+      "io",
+      "Log the changed route",
+      "Streaming the view reads the current characters. A delayed log can capture the wrong route.",
+      "label → path",
+      "read",
+      "unused",
+      "/vpi"
+    ]
+  ],
+  "question": "Which region holds the local view object itself in our model?",
+  "answer": "stack",
+  "why": "label is a local object with automatic storage duration. The viewed characters belong to path.",
+  "task": "Keep a snapshot of the original path so the log prints /api even after the edit.",
+  "old": "std::string_view label(path);",
+  "options": [
+    "std::string label(path);",
+    "auto& label = path;",
+    "const auto* label = &path;"
+  ],
+  "correct": 0,
+  "solution": "The string copy owns independent characters. A reference would observe the edit, and streaming the pointer would print an address. Use views only within a guaranteed stable lifetime.",
+  "solout": "/api",
+  "replay": [
+    [
+      "Create the label",
+      "label → path|/api",
+      "path /api|label /api",
+      "The view points into path. The string copy has its own characters."
+    ],
+    [
+      "Write path[1]",
+      "label → path|/vpi",
+      "path /vpi|label /api",
+      "Only path is edited. The view observes that edit because it shares the same character storage."
+    ],
+    [
+      "Log the label",
+      "read path|log /vpi",
+      "read copy|log /api",
+      "The copy preserves the original route for logging, even if path later goes out of scope."
+    ]
+  ]
+}

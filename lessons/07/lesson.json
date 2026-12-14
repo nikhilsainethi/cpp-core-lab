@@ -1,0 +1,92 @@
+{
+  "title": "Count concurrent requests",
+  "area": "Concurrency",
+  "goal": "Update one metric from two threads without losing increments.",
+  "bridge": "Python’s GIL is no general guarantee for compound updates. C++ offers atomic operations for a single shared value.",
+  "output": "2",
+  "steps": [
+    [
+      6,
+      "stack",
+      "Set up a shared counter",
+      "A local variable can be shared by reference. Its storage duration alone gives no race protection.",
+      "hits = 0",
+      "main",
+      "unused",
+      "idle"
+    ],
+    [
+      10,
+      "cpu",
+      "Launch two workers",
+      "Each worker runs the same callback. Their order is unspecified.",
+      "hits = 0",
+      "A + B",
+      "runtime",
+      "idle"
+    ],
+    [
+      8,
+      "cpu",
+      "Worker A increments",
+      "In this possible order A runs first. fetch_add reads and updates as one indivisible operation.",
+      "hits = 1",
+      "A +1",
+      "runtime",
+      "idle"
+    ],
+    [
+      8,
+      "cpu",
+      "Worker B increments",
+      "The second update operates on 1. The counter cannot lose an increment.",
+      "hits = 2",
+      "B +1",
+      "runtime",
+      "idle"
+    ],
+    [
+      13,
+      "io",
+      "Collect the metric",
+      "Both joins have completed. The final count is 2 whichever worker ran first.",
+      "hits = 2",
+      "joined",
+      "runtime",
+      "2"
+    ]
+  ],
+  "question": "Which unit executes the atomic read-modify-write operation?",
+  "answer": "cpu",
+  "why": "The processor executes the atomic operation, possibly with runtime support. The implementation enforces atomicity.",
+  "task": "Each callback now accounts for two hits. Preserve one atomic read-modify-write per callback.",
+  "old": "hits.fetch_add(1);",
+  "options": [
+    "hits.store(hits.load() + 2);",
+    "hits.fetch_add(2);",
+    "hits.store(2);"
+  ],
+  "correct": 1,
+  "solution": "fetch_add(2) serializes the two changes to this counter. Separate atomic loads and stores can still lose a logical update. This counter alone does not guard a compound data structure.",
+  "solout": "4",
+  "replay": [
+    [
+      "Initialize the metric",
+      "hits = 0",
+      "hits = 0",
+      "Two callbacks each represent two hits in the new workload."
+    ],
+    [
+      "First atomic operation",
+      "0 + 1 → 1",
+      "0 + 2 → 2",
+      "A single fetch_add commits each increment. Either worker can be first."
+    ],
+    [
+      "Second atomic operation",
+      "1 + 1 → 2",
+      "2 + 2 → 4",
+      "The next operation sees the first update. Both joins finish before the count is read."
+    ]
+  ]
+}

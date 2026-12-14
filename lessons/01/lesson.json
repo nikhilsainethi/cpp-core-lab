@@ -1,0 +1,92 @@
+{
+  "title": "Transfer ownership",
+  "area": "Memory ownership",
+  "goal": "Hand a request buffer to a worker without copying the payload.",
+  "bridge": "Python’s worker = request adds another reference. A std::unique_ptr has one owner. Moving it leaves the original pointer empty.",
+  "output": "42",
+  "steps": [
+    [
+      6,
+      "heap",
+      "Allocate the buffer",
+      "The number 42 stands in for the request data. make_unique stores it on the heap at A. The pointer request owns A.",
+      "request → A",
+      "allocate",
+      "A = 42",
+      "idle"
+    ],
+    [
+      8,
+      "stack",
+      "Hand off ownership",
+      "The worker pointer takes ownership of A. The request pointer becomes null. The integer stays put.",
+      "worker → A",
+      "move",
+      "A = 42",
+      "idle"
+    ],
+    [
+      10,
+      "io",
+      "Read the payload",
+      "The * operator follows worker to A. Only the value 42 goes to the output stream.",
+      "worker → A",
+      "read",
+      "A = 42",
+      "42"
+    ],
+    [
+      12,
+      "heap",
+      "Release the buffer",
+      "reset() destroys the integer and releases its storage. Both pointers are now empty.",
+      "both null",
+      "delete",
+      "released",
+      "42"
+    ],
+    [
+      13,
+      "cpu",
+      "Leave the handler",
+      "Both local pointers are destroyed at scope exit. Neither has anything left to free.",
+      "cleared",
+      "return 0",
+      "released",
+      "42"
+    ]
+  ],
+  "question": "Immediately after the move, where does the value 42 live?",
+  "answer": "heap",
+  "why": "Only the pointer changes hands. The dynamically allocated integer stays at A.",
+  "task": "After processing, send the same buffer back to request. Replace the reset call so request owns A and worker is empty.",
+  "old": "worker.reset();",
+  "options": [
+    "request = worker;",
+    "request = std::move(worker);",
+    "request.reset();"
+  ],
+  "correct": 1,
+  "solution": "Move assignment transfers the unique pointer back. Copy assignment is deleted, and resetting an empty request would do nothing. The new owner frees A automatically at scope exit.",
+  "solout": "42",
+  "replay": [
+    [
+      "Before the edit",
+      "worker → A = 42|request ∅",
+      "worker → A = 42|request ∅",
+      "Both versions already printed 42. The worker is the only owner of allocation A."
+    ],
+    [
+      "Run the highlighted line",
+      "worker ∅|A released|request ∅",
+      "worker ∅|request → A = 42",
+      "reset() deletes the integer. Move assignment instead transfers its address and leaves worker empty. No bytes of the payload move."
+    ],
+    [
+      "Leave the function",
+      "both empty|no work",
+      "request dies|A released",
+      "The original freed A earlier. In the patch, request frees it at scope exit. Both print 42, but the patched handler can reuse A before returning."
+    ]
+  ]
+}

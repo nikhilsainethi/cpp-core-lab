@@ -1,0 +1,92 @@
+{
+  "title": "Budget allocations",
+  "area": "Performance",
+  "goal": "Reserve space for a batch and observe how often the buffer grows.",
+  "bridge": "Python lists grow automatically too. std::vector exposes capacity, so you can plan allocations and reason about invalidation.",
+  "output": "2",
+  "steps": [
+    [
+      7,
+      "heap",
+      "Reserve two slots",
+      "In a typical doubling implementation capacity is now 2. The standard only guarantees at least 2.",
+      "size 0",
+      "reserve",
+      "cap 2",
+      "idle"
+    ],
+    [
+      10,
+      "heap",
+      "Append two items",
+      "The first two pushes use existing space. No capacity change is counted yet.",
+      "size 2",
+      "push",
+      "cap 2",
+      "idle"
+    ],
+    [
+      11,
+      "cpu",
+      "Count a growth",
+      "In this example the third push grows capacity to 4. Reallocation invalidates all existing element pointers.",
+      "growths 1",
+      "count",
+      "cap 4",
+      "idle"
+    ],
+    [
+      11,
+      "heap",
+      "Grow again",
+      "The fifth push grows capacity to 8 in this trace. Subsequent pushes fit.",
+      "growths 2",
+      "relocate",
+      "cap 8",
+      "idle"
+    ],
+    [
+      13,
+      "io",
+      "Report reallocations",
+      "This library grew twice in the loop. Growth policy varies across implementations. The initial reserve is excluded.",
+      "size 8",
+      "read",
+      "cap 8",
+      "2"
+    ]
+  ],
+  "question": "What region receives the new backing buffer during a growth?",
+  "answer": "heap",
+  "why": "The vector replaces the dynamic buffer. The local vector object itself stays in place.",
+  "task": "Avoid every growth inside the loop and keep exactly eight elements. Use the known batch size.",
+  "old": "batch.reserve(2);",
+  "options": [
+    "batch.resize(8);",
+    "batch.shrink_to_fit();",
+    "batch.reserve(8);"
+  ],
+  "correct": 2,
+  "solution": "reserve(8) guarantees enough capacity without changing the size. resize(8) would insert eight extra default values. Measure memory use as well as growth events when choosing a production limit.",
+  "solout": "0",
+  "replay": [
+    [
+      "Reserve storage",
+      "[ _ _ ]|size 0",
+      "[ _ _ _ _ _ _ _ _ ]|size 0",
+      "reserve prepares storage without adding elements. These frames show a typical doubling implementation."
+    ],
+    [
+      "Insert item three",
+      "2 → 4 slots|1 growth",
+      "8 slots|0 growths",
+      "The old buffer fills and is replaced. All eight planned elements fit in the patched buffer."
+    ],
+    [
+      "Insert item eight",
+      "4 → 8 slots|2 growths",
+      "8 slots|0 growths",
+      "Both batches now contain eight integers. The patch avoids allocation and relocation during insertion."
+    ]
+  ]
+}

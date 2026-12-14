@@ -1,0 +1,102 @@
+{
+  "title": "Protect a shared queue",
+  "area": "Concurrency",
+  "goal": "Serialize writes to a batch queue with a scoped mutex guard.",
+  "bridge": "Python’s with lock and C++ lock_guard both release a lock on scope exit. A C++ named guard lasts until the enclosing scope ends.",
+  "output": "2",
+  "steps": [
+    [
+      8,
+      "stack",
+      "Create shared state",
+      "The mutex and vector object live in main. Both workers use references to the same pair.",
+      "q size 0",
+      "main",
+      "empty",
+      "idle"
+    ],
+    [
+      13,
+      "cpu",
+      "Dispatch producers",
+      "A and B both need to modify the vector. This trace lets A enter first.",
+      "q size 0",
+      "A + B",
+      "runtime",
+      "idle"
+    ],
+    [
+      10,
+      "cpu",
+      "Enter the critical section",
+      "A acquires m. B cannot enter the guarded region until A releases the same mutex.",
+      "A owns m",
+      "lock",
+      "runtime",
+      "idle"
+    ],
+    [
+      11,
+      "heap",
+      "Append the first item",
+      "The vector obtains storage. Its size and storage can change together under the lock.",
+      "q size 1",
+      "A push",
+      "7",
+      "idle"
+    ],
+    [
+      11,
+      "heap",
+      "Append the second item",
+      "A’s guard was destroyed on return. B acquires the mutex and appends one more item.",
+      "q size 2",
+      "B push",
+      "7 · 7",
+      "idle"
+    ],
+    [
+      15,
+      "io",
+      "Read after joining",
+      "Only main remains active. There are no concurrent writers during size().",
+      "q size 2",
+      "joined",
+      "7 · 7",
+      "2"
+    ]
+  ],
+  "question": "Which region holds the vector elements after insertion?",
+  "answer": "heap",
+  "why": "The local vector manages a separate dynamic allocation for its contents.",
+  "task": "Limit this queue to one item. Check capacity and insert while still holding m.",
+  "old": "q.push_back(7);",
+  "options": [
+    "if (q.empty()) q.push_back(7);",
+    "q.reserve(1); q.push_back(7);",
+    "if (q.size() <= 1) q.push_back(7);"
+  ],
+  "correct": 0,
+  "solution": "With the guard already alive, the check and insertion form one critical section. reserve only changes capacity. A size of one already fills the queue, so <= 1 lets a second item in.",
+  "solout": "1",
+  "replay": [
+    [
+      "A locks the queue",
+      "A → [ ]|B waits",
+      "A → [ ]|B waits",
+      "Both producers use the same mutex. Only one can check or write at once."
+    ],
+    [
+      "A appends and unlocks",
+      "[7]|A releases m",
+      "empty → insert|[7]",
+      "The new check succeeds because the queue starts empty."
+    ],
+    [
+      "B acquires the lock",
+      "append → [7,7]|size 2",
+      "not empty → skip|size 1",
+      "B sees A’s insertion. Holding the lock across both the test and push prevents oversubscription."
+    ]
+  ]
+}

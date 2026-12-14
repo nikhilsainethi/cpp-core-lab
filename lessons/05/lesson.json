@@ -1,0 +1,92 @@
+{
+  "title": "Trace a rejected port",
+  "area": "Debugging",
+  "goal": "Spot partial parsing before a bad configuration reaches production.",
+  "bridge": "Python int(\"80x\") fails. C++ from_chars can parse a valid prefix and report the first unconsumed character without throwing.",
+  "output": "80",
+  "steps": [
+    [
+      6,
+      "stack",
+      "View a bad setting",
+      "The view points at a string literal with static lifetime. Its length includes the trailing x.",
+      "size = 3",
+      "load",
+      "unused",
+      "idle"
+    ],
+    [
+      8,
+      "cpu",
+      "Locate the end",
+      "end points one past the last character. It marks where a complete parse would stop.",
+      "end = +3",
+      "add",
+      "unused",
+      "idle"
+    ],
+    [
+      9,
+      "cpu",
+      "Stop at x",
+      "The parser converts 80 and returns p at offset 2. The numeric prefix is valid so ec reports success.",
+      "p = +2",
+      "parse",
+      "unused",
+      "idle"
+    ],
+    [
+      11,
+      "stack",
+      "Inspect the success flag",
+      "Checking only ec overlooks the unconsumed suffix. Compare p with end in a debugger.",
+      "ok = true",
+      "compare",
+      "unused",
+      "idle"
+    ],
+    [
+      12,
+      "io",
+      "Observe the false success",
+      "The program accepts 80. A strict configuration loader should reject this input.",
+      "port = 80",
+      "write",
+      "unused",
+      "80"
+    ]
+  ],
+  "question": "Where would you inspect the local variables p and end in this model?",
+  "answer": "stack",
+  "why": "Both pointer variables are locals. Their values point into static storage or just beyond it.",
+  "task": "Require both successful conversion and consumption of the entire input. Print -1 on failure.",
+  "old": "bool ok = ec == std::errc{};",
+  "options": [
+    "bool ok = p == end;",
+    "bool ok = p != end;",
+    "bool ok = ec == std::errc{} && p == end;"
+  ],
+  "correct": 2,
+  "solution": "Check both conditions. An overflowing value can consume all characters while setting an error. A valid prefix can leave a suffix. Production port validation also needs a numeric range check.",
+  "solout": "-1",
+  "replay": [
+    [
+      "Scan the characters",
+      "8 0 │ x|p = 2",
+      "8 0 │ x|p = 2",
+      "Both parsers consume two digits. The cursor stops before x, one character short of end."
+    ],
+    [
+      "Validate the parse",
+      "ec clear|accepted",
+      "ec clear|p ≠ end|rejected",
+      "The extra comparison catches the leftover x even though the numeric prefix parsed successfully."
+    ],
+    [
+      "Return the setting",
+      "ok → 80",
+      "!ok → −1",
+      "The patched loader signals failure so the caller can reject the configuration."
+    ]
+  ]
+}

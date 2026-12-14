@@ -1,0 +1,92 @@
+{
+  "title": "Publish a snapshot",
+  "area": "Concurrency",
+  "goal": "Share an immutable routing table with a background task.",
+  "bridge": "Capturing a Python object usually shares its identity. Copying a C++ shared_ptr shares ownership of one object, while copying a vector duplicates its contents.",
+  "output": "7",
+  "steps": [
+    [
+      6,
+      "heap",
+      "Publish an immutable route",
+      "A shared owner keeps the const integer alive. Its control block tracks ownership.",
+      "route → A",
+      "init",
+      "A = 7",
+      "idle"
+    ],
+    [
+      7,
+      "stack",
+      "Capture an owner",
+      "Capturing by value copies the shared pointer into the closure. Both owners refer to A.",
+      "2 owners",
+      "capture",
+      "A = 7",
+      "idle"
+    ],
+    [
+      10,
+      "stack",
+      "Drop the original owner",
+      "The local route becomes empty. The captured copy still owns the snapshot.",
+      "1 owner",
+      "reset",
+      "A = 7",
+      "idle"
+    ],
+    [
+      11,
+      "cpu",
+      "Start a reader",
+      "The thread gets a copy of the callable, including another shared owner. The closure in main remains alive.",
+      "read → A",
+      "launch",
+      "A = 7",
+      "idle"
+    ],
+    [
+      8,
+      "io",
+      "Read stable data",
+      "The worker reads 7. After join and scope exit the last owner releases the object.",
+      "read → A",
+      "read",
+      "A = 7",
+      "7"
+    ]
+  ],
+  "question": "Where does the route value survive after the original pointer is reset?",
+  "answer": "heap",
+  "why": "The closure owns another shared pointer to the same dynamic object.",
+  "task": "Make the main owner publish a new value of 9 while keeping the worker on the old snapshot of 7.",
+  "old": "route.reset();",
+  "options": [
+    "route = std::make_shared<const int>(9);",
+    "*route = 9;",
+    "route.reset();"
+  ],
+  "correct": 0,
+  "solution": "Replacing the local shared pointer changes only that owner. The lambda captured the old snapshot by value. Concurrent publication through one shared variable would require synchronization such as atomic<shared_ptr<T>>.",
+  "solout": "7",
+  "replay": [
+    [
+      "Capture by value",
+      "route → A|read → A",
+      "route → A|read → A",
+      "Two shared owners keep the same immutable integer 7 alive."
+    ],
+    [
+      "Change the main owner",
+      "route ∅|read → A",
+      "route → B = 9|read → A = 7",
+      "Reassigning route creates a new object. It leaves the worker’s captured pointer unchanged."
+    ],
+    [
+      "Invoke the closure",
+      "read A → 7",
+      "read A → 7|main B → 9",
+      "The output stays 7. The patch also gives main a new snapshot for future tasks."
+    ]
+  ]
+}

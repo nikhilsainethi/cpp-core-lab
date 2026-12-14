@@ -1,0 +1,92 @@
+{
+  "title": "Join a worker",
+  "area": "Concurrency",
+  "goal": "Publish a worker result before the handler reads it.",
+  "bridge": "Thread.join() in Python waits for completion. C++ join also creates a synchronization boundary for writes made by the finishing thread.",
+  "output": "21",
+  "steps": [
+    [
+      5,
+      "stack",
+      "Create the result slot",
+      "The main thread owns a local integer. The worker will borrow it by reference.",
+      "result = 0",
+      "main",
+      "unused",
+      "idle"
+    ],
+    [
+      6,
+      "cpu",
+      "Start a thread",
+      "The lambda captures result by reference. The OS may run either thread first after launch.",
+      "result live",
+      "launch",
+      "runtime",
+      "idle"
+    ],
+    [
+      7,
+      "stack",
+      "Write a result",
+      "The worker writes through its reference. Main must wait before reading this non-atomic value.",
+      "result = 21",
+      "worker",
+      "runtime",
+      "idle"
+    ],
+    [
+      9,
+      "cpu",
+      "Wait for completion",
+      "A successful join synchronizes the worker’s completion with the return from join.",
+      "result = 21",
+      "joined",
+      "runtime",
+      "idle"
+    ],
+    [
+      10,
+      "io",
+      "Publish the result",
+      "Main can now safely read the final value. This trace shows one legal ordering.",
+      "result = 21",
+      "main",
+      "runtime",
+      "21"
+    ]
+  ],
+  "question": "Which component executes the worker lambda?",
+  "answer": "cpu",
+  "why": "An OS thread is scheduled on a logical CPU. Starting a thread does not guarantee another physical core.",
+  "task": "Return twice the worker result. Preserve the synchronization before reading result.",
+  "old": "job.join();",
+  "options": [
+    "job.join(); result *= 2;",
+    "result *= 2; job.join();",
+    "job.detach(); result *= 2;"
+  ],
+  "correct": 0,
+  "solution": "Only the first ordering guarantees the worker has finished before the read-modify-write. Reading first can race. Detaching also risks a reference outliving its target.",
+  "solout": "42",
+  "replay": [
+    [
+      "Run the worker",
+      "worker → 21",
+      "worker → 21",
+      "The worker writes into the local result by reference."
+    ],
+    [
+      "Wait for completion",
+      "join → 21",
+      "join → 21",
+      "Returning from join guarantees the write is visible to main."
+    ],
+    [
+      "Transform on main",
+      "read → 21",
+      "21 × 2 → 42",
+      "Only the patch multiplies after joining. Moving that read earlier could introduce a data race."
+    ]
+  ]
+}

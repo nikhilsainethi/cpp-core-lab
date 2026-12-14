@@ -1,0 +1,82 @@
+{
+  "title": "Catch a bad index",
+  "area": "Debugging",
+  "goal": "Diagnose an off-by-one error in a shard routing table.",
+  "bridge": "Python lists raise IndexError. vector::at throws std::out_of_range, while unchecked operator[] requires a valid index.",
+  "output": "invalid",
+  "steps": [
+    [
+      6,
+      "heap",
+      "Load the table",
+      "The vector owns contiguous storage for three shard IDs. Its local control object tracks the size.",
+      "size = 3",
+      "init",
+      "3 · 7 · 9",
+      "idle"
+    ],
+    [
+      7,
+      "stack",
+      "Inspect the index",
+      "The index equals 3. In a debugger, compare i and shards.size() before stepping into at().",
+      "i = 3",
+      "load",
+      "3 · 7 · 9",
+      "idle"
+    ],
+    [
+      9,
+      "cpu",
+      "Check the boundary",
+      "at rejects index 3 before reading past the end. Control jumps to the matching handler.",
+      "i = 3",
+      "throw",
+      "3 · 7 · 9",
+      "idle"
+    ],
+    [
+      12,
+      "io",
+      "Report invalid routing",
+      "The catch block logs invalid. The valid zero-based indices were 0, 1 and 2.",
+      "i = 3",
+      "catch",
+      "3 · 7 · 9",
+      "invalid"
+    ]
+  ],
+  "question": "Which component checks the bounds before a read?",
+  "answer": "cpu",
+  "why": "The processor executes the comparison generated for at(). The memory module does not know the vector length.",
+  "task": "Route to the last shard in this guaranteed nonempty table. Make the index work for any positive size.",
+  "old": "auto i = shards.size();",
+  "options": [
+    "auto i = 2;",
+    "auto i = shards.size() - 1;",
+    "auto i = shards.capacity();"
+  ],
+  "correct": 1,
+  "solution": "Indices stop one before size. A fixed 2 only works for this input. Capacity measures reserved storage. Handle an empty table separately before subtracting in a live service.",
+  "solout": "9",
+  "replay": [
+    [
+      "Find the last index",
+      "size = 3|i = 3",
+      "size = 3|i = 3 − 1 = 2",
+      "Three elements occupy positions 0, 1 and 2. Position 3 is just beyond the table."
+    ],
+    [
+      "Look up the shard",
+      "[3] [7] [9] → ✕",
+      "[3] [7] [9] ← i",
+      "at() checks i < size. Only the new index is in range."
+    ],
+    [
+      "Choose a path",
+      "throw → catch|invalid",
+      "return id|9",
+      "The exception handler runs only on the original path. Guard empty tables before subtracting."
+    ]
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "title": "Close every connection",
+  "area": "Memory ownership",
+  "goal": "Release a connection even when validation returns early.",
+  "bridge": "Python’s with statement runs cleanup on exit. A C++ resource guard runs its destructor when the guard leaves scope, including during exception unwinding.",
+  "output": "open close",
+  "steps": [
+    [
+      9,
+      "stack",
+      "Acquire a lease",
+      "Constructing db starts the lifetime of a local guard. The log models acquiring a database connection.",
+      "db live",
+      "construct",
+      "unused",
+      "open"
+    ],
+    [
+      10,
+      "cpu",
+      "Validate input",
+      "The request fails validation. The connection still belongs to db.",
+      "db live",
+      "false",
+      "unused",
+      "open"
+    ],
+    [
+      11,
+      "cpu",
+      "Take the early return",
+      "return starts leaving the scope. C++ must destroy live local objects before control returns.",
+      "db live",
+      "return 1",
+      "unused",
+      "open"
+    ],
+    [
+      5,
+      "io",
+      "Observe cleanup",
+      "The destructor logs close before main finishes with status 1. A real guard would return the connection to its pool.",
+      "cleared",
+      "destroy",
+      "unused",
+      "open close"
+    ]
+  ],
+  "question": "Which region holds the local guard that triggers cleanup?",
+  "answer": "stack",
+  "why": "The automatic object db has a scope-bound lifetime. Its destructor runs even on the early return.",
+  "task": "Simulate a valid request. Keep the guard and produce open query close.",
+  "old": "bool valid = false;",
+  "options": [
+    "return 0;",
+    "bool valid = false;",
+    "bool valid = true;"
+  ],
+  "correct": 2,
+  "solution": "The valid path reaches the query. At the closing brace db is destroyed as usual. This is RAII, where the object lifetime controls the resource. Real connection guards should also prevent accidental copies.",
+  "solout": "open query close",
+  "replay": [
+    [
+      "Construct the guard",
+      "db live|open",
+      "db live|open",
+      "Construction records the acquisition before validation."
+    ],
+    [
+      "Evaluate !valid",
+      "!false → true|return 1",
+      "!true → false|query",
+      "The old handler exits immediately. The patched handler skips the return and performs its query."
+    ],
+    [
+      "Destroy the guard",
+      "open → close|status 1",
+      "open → query → close|status 0",
+      "The destructor runs in both paths. The scope determines when cleanup happens."
+    ]
+  ]
+}
