@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en" data-static>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0a0d12" />
+    <title>CoreLab — C++ playground</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%2342efc8' d='M20 0 38 10 20 20 2 10ZM2 14 20 24 38 14V20L20 30 2 20ZM2 24 20 34 38 24V30L20 40 2 30Z'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a href="#lab" class="brand" aria-label="CoreLab home">
+          <svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M20 0 38 10 20 20 2 10ZM2 14 20 24 38 14V20L20 30 2 20ZM2 24 20 34 38 24V30L20 40 2 30Z"
+            />
+          </svg>
+          <span>Core<b>Lab</b></span>
+        </a>
+        <nav>
+          <button id="basicsNav">
+            <i data-icon="graduation-cap"></i>Basics
+          </button>
+          <button id="labNav" class="selected">
+            <i data-icon="square-terminal"></i>Playground</button
+          ><button id="threadsNav"><i data-icon="cpu"></i>Threads</button>
+          <button id="filesNav"><i data-icon="layers"></i>Files</button>
+          <button id="missions"><i data-icon="map"></i>Missions</button
+          ><button id="progress">
+            <i data-icon="chart-no-axes-column"></i>Progress
+          </button>
+        </nav>
+        <div class="stats">
+          <button title="Weekday streak" id="streak">
+            <i data-icon="flame"></i><span></span>
+          </button>
+          <button title="Experience earned" id="xp">
+            <i data-icon="zap"></i><span></span>
+          </button>
+          <span class="sep"></span>
+          <button id="sound" class="icon"></button
+          ><button id="help" class="icon" title="How to play">
+            <i data-icon="circle-help"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap" id="lab">
+      <section class="intro">
+        <div>
+          <div class="meta">
+            <button id="number"></button><span class="dot"></span
+            ><span id="area"></span><span class="dot"></span
+            ><span id="duration"></span>
+          </div>
+          <h1></h1>
+          <p id="goal"></p>
+        </div>
+        <div class="introBtns">
+          <button id="newProgram" class="secondary">
+            <i data-icon="code-xml"></i> Write C++
+          </button>
+          <button class="primary" id="challenge">
+            Start challenge <i data-icon="arrow-right"></i>
+          </button>
+        </div>
+      </section>
+      <section id="threadTools" hidden>
+        <div class="flex">
+          <span class="kicker">EXAMPLES</span>
+          <div id="presets"></div>
+          <button id="toFiles">
+            <i data-icon="code-xml"></i> Open in Files</button
+          ><button id="projectLink">
+            <i data-icon="layers"></i> Worker service
+          </button>
+        </div>
+        <div class="flex">
+          <label for="schedule">Schedule</label>
+          <select id="schedule">
+            <option value="0">Round robin</option>
+            <option value="1">First worker first</option>
+            <option value="2">Last worker first</option>
+          </select>
+          <button id="limits" class="icon" title="How thread simulation works">
+            <i data-icon="circle-help"></i>
+          </button>
+        </div>
+      </section>
+      <div class="workspace">
+        <section class="panel editor">
+          <div class="panelTitle">
+            <svg width="24" height="25" viewBox="0 0 40 42" aria-hidden="true">
+              <path fill="#5ca8fa" d="m20 0 19 10v22L20 42 1 32V10Z" />
+              <path fill="#2462aa" d="M1 32 39 10V32L20 42Z" />
+              <path fill="#377dc5" d="M1 32 20 21 39 32 20 42Z" />
+              <text x="6" y="30" font-weight="850" font-size="25" fill="white">
+                C
+              </text>
+              <text x="22" y="24" font-weight="900" font-size="10" fill="white">
+                ++
+              </text>
+            </svg>
+            <span id="editorName">main.cpp</span>
+            <span class="std">C++20</span>
+            <span class="spacer"></span>
+            <button class="run" id="editCode">Edit code</button>
+            <button class="icon" id="copy" title="Copy code">
+              <i data-icon="copy"></i>
+            </button>
+            <button class="icon" id="download" title="Download main.cpp">
+              <i data-icon="download"></i>
+            </button>
+          </div>
+          <div
+            id="traceFiles"
+            aria-label="Jump to the first step in a file"
+          ></div>
+          <div
+            id="source"
+            class="source"
+            tabindex="0"
+            aria-label="Source code"
+          ></div>
+          <div id="writer" hidden>
+            <div class="writeArea">
+              <pre id="gutter" aria-hidden="true"></pre>
+              <div class="codeField">
+                <pre id="highlight" aria-hidden="true"></pre>
+                <textarea
+                  id="cpp"
+                  aria-label="Edit C++20 source"
+                  maxlength="32000"
+                  wrap="off"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                ></textarea>
+              </div>
+            </div>
+            <div class="inputRow">
+              <label for="stdin">stdin</label
+              ><textarea
+                rows="1"
+                spellcheck="false"
+                id="stdin"
+                placeholder="Optional input for std::cin"
+                maxlength="4096"
+              ></textarea>
+            </div>
+          </div>
+          <div class="terminal">
+            <div class="outhead">
+              <i data-icon="terminal"></i>Output<span class="spacer"></span
+              ><button class="run" id="run">
+                <i data-icon="play"></i>Run code
+              </button>
+            </div>
+            <div id="output" role="status"></div>
+          </div>
+        </section>
+        <section class="panel hardware" aria-label="Hardware simulator">
+          <div class="panelTitle">
+            <i data-icon="cpu"></i><span id="viewTitle">Machine view</span
+            ><span class="hintPart">Select a part to inspect</span
+            ><span class="spacer"></span
+            ><span class="live"><b></b>Live trace</span
+            ><button id="expand" class="icon" title="Expand machine view">
+              <i data-icon="maximize-2"></i>
+            </button>
+          </div>
+          <div id="diagram"></div>
+          <div id="cores" hidden></div>
+          <div class="controls">
+            <button id="reset" class="icon" title="Restart trace">
+              <i data-icon="rotate-ccw"></i>
+            </button>
+            <button id="back" class="icon" title="Previous step (←)">
+              <i data-icon="step-back"></i>
+            </button>
+            <button id="play" title="Play trace (space)">
+              <i data-icon="play"></i>
+            </button>
+            <button id="next" class="icon" title="Next step (→)">
+              <i data-icon="step-forward"></i>
+            </button>
+            <input
+              id="scrub"
+              type="range"
+              min="0"
+              value="0"
+              aria-label="Execution step"
+            />
+            <span id="step"></span
+            ><button id="speed" title="Playback speed">1×</button>
+          </div>
+        </section>
+      </div>
+      <section
+        id="watch"
+        class="panel"
+        hidden
+        aria-label="Live memory values"
+      ></section>
+      <section class="panel guide">
+        <div class="note">
+          <div class="badge"><i data-icon="layers"></i></div>
+          <div aria-live="polite">
+            <div class="kicker" id="stepLabel"></div>
+            <h2 id="caption"></h2>
+            <div id="mobileLine"></div>
+            <p id="explanation"></p>
+            <button id="explain">
+              Explain this line <i data-icon="arrow-up-right"></i>
+            </button>
+          </div>
+        </div>
+        <div class="note python">
+          <div class="badge">
+            <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+              <path
+                id="snake"
+                fill="#63b7fb"
+                fill-rule="evenodd"
+                d="M16 1Q9 1 9 5V9H17V10.5H6Q1 10.5 1 17Q1 23 6 23H8V20Q8 15 13 15H20Q23 15 23 12V6Q23 1 16 1M13 4a1.4 1.4 0 1 0 0 2.8a1.4 1.4 0 1 0 0-2.8"
+              />
+              <path
+                fill="#ffd260"
+                transform="rotate(180 16 16)"
+                fill-rule="evenodd"
+                d="M16 1Q9 1 9 5V9H17V10.5H6Q1 10.5 1 17Q1 23 6 23H8V20Q8 15 13 15H20Q23 15 23 12V6Q23 1 16 1M13 4a1.4 1.4 0 1 0 0 2.8a1.4 1.4 0 1 0 0-2.8"
+              />
+            </svg>
+          </div>
+          <div>
+            <h2>Python connection</h2>
+            <p id="bridge"></p>
+          </div>
+        </div>
+      </section>
+      <footer>
+        <button id="browse"><i data-icon="map"></i> All missions</button
+        ><button id="direct">
+          <i data-icon="book-open"></i> Explained solution</button
+        ><button id="forward"></button>
+      </footer>
+    </main>
+    <main id="basicsLab" class="wrap" hidden></main>
+    <main id="filesLab" class="wrap" hidden></main>
+    <dialog><div id="modal"></div></dialog>
+    <div id="toast" role="status"></div>
+    <script src="icons.js"></script>
+    <script src="course.js"></script>
+    <script src="board.js"></script>
+    <script src="visual.js"></script>
+    <script src="app.js"></script>
+    <script src="editor.js"></script>
+    <script src="threads.js"></script>
+    <script src="zip.js"></script>
+    <script src="examples.js"></script>
+    <script src="files.js"></script>
+    <script src="basics.js"></script>
+  </body>
+</html>
