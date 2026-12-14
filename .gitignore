@@ -5,3 +5,7 @@ corelab.html
 
 /practice
 /practice.cpp
+
+node_modules/
+web/runtime/
+/CoreLab-offline.html

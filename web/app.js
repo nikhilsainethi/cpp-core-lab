@@ -23,11 +23,13 @@ let pos = 0,
   playing = false,
   replayTimer,
   runId = 0;
+const portable = document.documentElement.hasAttribute("data-static");
 const offline =
   location.protocol === "file:" ||
   document.documentElement.hasAttribute("data-offline");
-if (offline) $("#run").innerHTML = icon("play") + "Show output";
-const current = () => course[index];
+if (offline || portable) $("#run").innerHTML = icon("play") + "Show output";
+let custom = null;
+const current = () => custom || course[index];
 const state = () => current().steps[pos];
 const save = () => {
   try {
@@ -140,9 +142,11 @@ function render() {
       })
       .join("") +
     "</div>";
-  $("#output").textContent = offline
-    ? "Download to run locally, or preview the result."
-    : "Run the code to see its output.";
+  $("#output").textContent = portable
+    ? "Edit code to compile and trace in your browser."
+    : offline
+      ? "Download to run locally, or preview the result."
+      : "Run the code to see its output.";
   $("#forward").innerHTML =
     index + 1 === course.length
       ? "See progress " + icon("arrow-right")
@@ -178,7 +182,7 @@ function step(n) {
   pos = Math.min(max, Math.max(0, n));
   const [line, active, title, explain, ...values] = state();
   $("#scrub").value = pos;
-  $("#scrub").style.setProperty("--pct", (pos / max) * 100 + "%");
+  $("#scrub").style.setProperty("--pct", (pos / (max || 1)) * 100 + "%");
   $("#step").textContent = pos + 1 + " / " + (max + 1);
   $("#stepLabel").textContent = "STEP " + pad(pos + 1) + " · LINE " + line;
   $("#caption").textContent = title;
@@ -204,6 +208,7 @@ function step(n) {
     );
   });
   if (pos === max) stop();
+  if (custom) paintWatch(pos);
 }
 function stop() {
   clearInterval(timer);
@@ -252,7 +257,8 @@ $("#expand").onclick = () => {
   label($("#expand"), big ? "Collapse machine view" : "Expand machine view");
 };
 document.addEventListener("keydown", (e) => {
-  if (dialog.open) return;
+  if (dialog.open || e.target.matches("textarea") || $("#play").disabled)
+    return;
   if (e.key === "Escape" && $(".expanded")) $("#expand").click();
   if (e.target.matches("input")) return;
   if (e.key === "ArrowRight") go(pos + 1);
@@ -265,7 +271,7 @@ document.addEventListener("keydown", (e) => {
 function download(solution = false) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
-    new Blob([(solution ? current().fixed : current().src) + "\n"], {
+    new Blob([(solution ? current().fixed : editorSource()) + "\n"], {
       type: "text/plain",
     }),
   );
@@ -276,7 +282,7 @@ function download(solution = false) {
 $("#download").onclick = () => download();
 $("#copy").onclick = async () => {
   try {
-    await navigator.clipboard.writeText(current().src);
+    await navigator.clipboard.writeText(editorSource());
     toast("Copied main.cpp");
   } catch {
     toast("Clipboard unavailable. Download main.cpp instead.");
@@ -288,7 +294,7 @@ async function run(solution, out, btn) {
   btn.disabled = true;
   out.textContent = "Running…";
   try {
-    if (offline) throw Error();
+    if (offline || portable) throw Error();
     const res = await fetch(
       "./run/" + pad(index + 1) + "/" + (solution ? "solution" : "main"),
       { method: "POST" },
@@ -304,7 +310,7 @@ async function run(solution, out, btn) {
         "Expected output · <b>" +
         esc(solution ? m.solout : m.output) +
         "</b> · " +
-        (offline ? "offline" : "runner unavailable");
+        (offline ? "offline" : portable ? "example" : "runner unavailable");
   } finally {
     btn.disabled = false;
   }
@@ -327,6 +333,7 @@ dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close();
 };
 function loadMission(i) {
+  if (document.body.classList.contains("coding")) leaveEditor();
   index = i;
   dialog.close();
   render();
@@ -373,20 +380,25 @@ $("#forward").onclick = () =>
   index + 1 === course.length ? progress() : loadMission(index + 1);
 $("#labNav").onclick = () => {
   window.scrollTo(0, 0);
-  play();
+  if (!$("#play").disabled) play();
 };
 $("#help").onclick = () =>
   modal(
     "QUICK START",
     "How to play",
     `
+ <h3>Write your own C++</h3><p>Edit a mission or use Write C++ for your own draft. Run &amp; trace compiles a single C++20 file in your browser. Use Ctrl+Enter or ⌘+Enter to start. You can step through up to 400 events. WebAssembly runs single-threaded code. Threaded missions use guided traces.</p>
  <h3>1. Follow the glowing part</h3><p>Press play or use ← and → to walk through the code. Select a traced line to jump there. Tap a component to inspect its state.</p>
- <h3>2. Read the result</h3><p>The server runs the supplied C++20 program. Offline mode shows its expected output. The diagram is a teaching model of selected instructions. Real memory layouts and thread schedules can vary.</p>
+ <h3>2. Read the result</h3><p>Guided missions offer example output. The editor runs your changes with Clang. Addresses shown are inside WebAssembly. The diagram is a teaching model of selected instructions. Real memory layouts and thread schedules can vary.</p>
  <h3>3. Take the challenge</h3><p>Identify a component, then patch one line. Replay the solution to compare both paths. Download either file to try your own edits.</p>
  <pre class="answerCode">g++ -std=c++20 -pthread main.cpp -o lab\n./lab</pre>
  <p>∅ means empty. A and B stand for memory locations. An arrow shows where a pointer leads or how a value changes.</p>`,
   );
 function inspect(id) {
+  if (document.body.classList.contains("coding") && !custom) {
+    modal("MACHINE VIEW", parts[id][0], "<p>" + esc(parts[id][2]) + "</p>");
+    return;
+  }
   const [name, c, desc] = parts[id],
     s = state(),
     value = s[4 + regions.indexOf(id)];
@@ -536,7 +548,7 @@ function solution(from) {
  <button class="secondary" id="animate"></button>
  <details><summary>Why it works &amp; full solution</summary><p>${esc(m.solution)}</p>
  <pre class="answerCode">${m.fixed.split("\n").map(syntax).join("\n")}</pre>
- <div class="flex"><button class="secondary" id="saveFix">${icon("download")} solution.cpp</button><button class="secondary" id="runFix">${icon("play")} ${offline ? "Show output" : "Run solution"}</button></div><p class="hint" id="fixedOut" role="status"></p></details>
+ <div class="flex"><button class="secondary" id="saveFix">${icon("download")} solution.cpp</button><button class="secondary" id="runFix">${icon("play")} ${offline || portable ? "Show output" : "Run solution"}</button></div><p class="hint" id="fixedOut" role="status"></p></details>
  <div class="flex actions"><button class="primary" id="return">${from === 2 ? "Continue" : "Try challenge"} ${icon("arrow-right")}</button></div>`,
   );
   function draw() {

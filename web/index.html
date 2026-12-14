@@ -57,9 +57,14 @@
           <h1></h1>
           <p id="goal"></p>
         </div>
-        <button class="primary" id="challenge">
-          Start challenge <i data-icon="arrow-right"></i>
-        </button>
+        <div class="introBtns">
+          <button id="newProgram" class="secondary">
+            <i data-icon="code-xml"></i> Write C++
+          </button>
+          <button class="primary" id="challenge">
+            Start challenge <i data-icon="arrow-right"></i>
+          </button>
+        </div>
       </section>
       <div class="workspace">
         <section class="panel editor">
@@ -78,6 +83,7 @@
             main.cpp
             <span class="std">C++20</span>
             <span class="spacer"></span>
+            <button class="run" id="editCode">Edit code</button>
             <button class="icon" id="copy" title="Copy code">
               <i data-icon="copy"></i>
             </button>
@@ -91,6 +97,33 @@
             tabindex="0"
             aria-label="Source code"
           ></div>
+          <div id="writer" hidden>
+            <div class="writeArea">
+              <pre id="gutter" aria-hidden="true"></pre>
+              <div class="codeField">
+                <pre id="highlight" aria-hidden="true"></pre>
+                <textarea
+                  id="cpp"
+                  aria-label="Edit C++20 source"
+                  maxlength="32000"
+                  wrap="off"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                ></textarea>
+              </div>
+            </div>
+            <div class="inputRow">
+              <label for="stdin">stdin</label
+              ><textarea
+                rows="1"
+                spellcheck="false"
+                id="stdin"
+                placeholder="Optional input for std::cin"
+                maxlength="4096"
+              ></textarea>
+            </div>
+          </div>
           <div class="terminal">
             <div class="outhead">
               <i data-icon="terminal"></i>Output<span class="spacer"></span
@@ -137,6 +170,12 @@
           </div>
         </section>
       </div>
+      <section
+        id="watch"
+        class="panel"
+        hidden
+        aria-label="Live memory values"
+      ></section>
       <section class="panel guide">
         <div class="note">
           <div class="badge"><i data-icon="layers"></i></div>
@@ -187,5 +226,6 @@
     <script src="board.js"></script>
     <script src="visual.js"></script>
     <script src="app.js"></script>
+    <script src="editor.js"></script>
   </body>
 </html>

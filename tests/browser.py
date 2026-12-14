@@ -29,6 +29,19 @@ with sync_playwright() as p:
     click('#explain')
     click('#walk')
     click('#close')
+    # Validate the editor against the project server, including real WASM.
+    click('#editCode')
+    page.fill('#cpp', '#include <iostream>\nint main() {\n int a=0;\n std::cin>>a;\n a*=3;\n std::cout<<a;\n}')
+    page.fill('#stdin','8')
+    click('#run')
+    page.wait_for_function("() => !document.querySelector('#cpp').readOnly",timeout=95000)
+    assert '24' in page.inner_text('#output'), page.inner_text('#output')
+    for _ in range(3):
+        click('#next')
+    assert '24' in page.inner_text('#watch')
+    assert page.text_content('#value-stack') == 'a = 24'
+    click('#editCode')
+    click('#newProgram')
     for number, lesson in enumerate(course()):
         print('Mission', number+1, flush=True)
         if number == 6:

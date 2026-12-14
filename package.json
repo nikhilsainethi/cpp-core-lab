@@ -1,0 +1,21 @@
+{
+  "name": "cpp-core-lab",
+  "version": "1.0.0",
+  "description": "Learn how C++20 handles a backend request in 12 short, interactive missions. Start with one pointer, then work up to concurrent queues and tail latency. Each mission takes about 10–15 minutes and connects one idea to Python.",
+  "scripts": {
+    "test": "node tests/runtime.mjs",
+    "build": "node tools/build.mjs && python3 build.py"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nikhilsainethi/cpp-core-lab.git"
+  },
+  "type": "module",
+  "dependencies": {
+    "@live-codes/clang-wasm": "0.3.0",
+    "@vscode/tree-sitter-wasm": "0.3.1",
+    "esbuild": "0.28.2",
+    "web-tree-sitter": "0.27.3"
+  },
+  "private": true
+}
