@@ -3,6 +3,7 @@ import base64
 import json
 import re
 import sys
+import subprocess
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -29,7 +30,13 @@ html, count = re.subn(
     r'\1"classic"', html, flags=re.S)
 if count != 2:
     raise RuntimeError("Expected the editor and project worker launch sites")
-script = prefix + (runtime/'worker.js').read_text().replace(
+hash_bundle = subprocess.check_output([
+    str(root / 'node_modules/.bin/esbuild'), 'tools/offline.mjs',
+    '--bundle', '--platform=browser', '--format=iife', '--minify'
+], text=True, cwd=root)
+license_text = (root / 'node_modules/@noble/hashes/LICENSE').read_text()
+script = "/* @noble/hashes\n" + license_text + "*/\n" + hash_bundle + prefix
+script += (runtime/'worker.js').read_text().replace(
     'import.meta.url', 'self.location.href')
 source = json.dumps(script).replace('<',r'\u003c')
 embed = '<script>window.embeddedWorker=URL.createObjectURL(new Blob(['+source+'],{type:"text/javascript"}));</script>'

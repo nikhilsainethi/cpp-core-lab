@@ -167,4 +167,6 @@ To test the full offline download in a fresh browser with networking disabled, r
 
 Inter and JetBrains Mono are bundled under the SIL Open Font License. Lucide icons and the fflate ZIP library are bundled with their licenses. See the license files in `web/fonts` and `web`.
 
+The standalone HTML bundles @noble/hashes for SHA-256 asset verification when a browser lacks Web Crypto. Its license is embedded in the worker.
+
 The in-browser runtime uses @live-codes/clang-wasm, web-tree-sitter and the VS Code C++ grammar build. The build copies their notices to `web/runtime/notices.txt`.
