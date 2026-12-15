@@ -77,7 +77,7 @@ function stats() {
   const count = streak();
   $("#streak span").textContent = count + " day streak";
   $("#streak span").dataset.count = count;
-  $("#xp span").textContent = done.length * 100 + " XP";
+  $("#xp span").textContent = totalXP() + " XP";
   $("#sound").innerHTML = icon(sound ? "volume-2" : "volume-x");
   label($("#sound"), sound ? "Mute sounds" : "Turn on sounds");
   $("#challenge").innerHTML = done.includes(index)
@@ -172,7 +172,46 @@ $("#source").onclick = (e) => {
     }
   }
 };
-$("#diagram").innerHTML = motherboard();
+$("#diagram").innerHTML = machinePanel("lab");
+function exploreLab(initial = "") {
+  const diagram = $("#diagram");
+  const output = () => diagram.querySelector(".crtOutput").textContent;
+  const trace = (delta) => {
+    const m = current();
+    const count = m.steps.length;
+    if (delta) go((pos + delta + count) % count);
+    const line = state()[0];
+    return {
+      line: m.src.split("\n")[line - 1].trim(),
+      position:
+        (m.file || "main.cpp") +
+        " · Line " +
+        line +
+        " · " +
+        (pos + 1) +
+        " / " +
+        count,
+      unit: diagram.dataset.flow,
+      details: m.threaded
+        ? threadDetails(m.events[pos])
+        : regions.map(
+            (id) => parts[id][0] + " · " + $("#value-" + id).textContent,
+          ),
+      output: output(),
+      title: $("#caption").textContent,
+      description: $("#explanation").textContent,
+    };
+  };
+  exploreMachine(
+    initial,
+    false,
+    true,
+    output(),
+    coding() && !custom ? null : trace,
+  );
+}
+$("#orbitLab").onclick = () => exploreLab();
+
 const regions = Object.keys(parts);
 for (const id of regions) {
   for (const el of $$(".board ." + id)) {
@@ -233,6 +272,13 @@ function step(n) {
       el.classList.toggle("active", active === id),
     );
   });
+  displayValue($("#diagram"), values[3]);
+  $("#diagram").dataset.flow = {
+    heap: "ram",
+    stack: "ram",
+    io: "monitor",
+    cpu: "chip",
+  }[active];
   if (pos === max) stop();
   if (custom) paintWatch(pos);
 }
@@ -359,7 +405,10 @@ function modal(kicker, title, body) {
   dialog.scrollTop = 0;
   $("#close").focus({ preventScroll: true });
 }
-dialog.onclose = () => clearInterval(replayTimer);
+dialog.onclose = () => {
+  clearInterval(replayTimer);
+  if (!dialog.open) closeViewer();
+};
 dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close();
 };
@@ -394,7 +443,7 @@ function progress() {
   modal(
     "LOCAL PROGRESS",
     done.length + " of " + course.length + " missions complete",
-    `<p>${done.length * 100} XP · ${streak()} day streak · Weekends are optional.</p><h3>Basics · ${basicsDone.length}/${foundations.length}</h3><progress aria-label="Basics" value="${basicsDone.length}" max="${foundations.length}"></progress>` +
+    `<p>${totalXP()} XP · ${streak()} day streak · Weekends are optional.</p><h3>Basics · ${basicsDone.length}/${foundations.length}</h3><progress aria-label="Basics" value="${basicsDone.length}" max="${foundations.length}"></progress>` +
       [...new Set(course.map((m) => m.area))]
         .map((a) => {
           const ids = course
@@ -426,6 +475,7 @@ $("#help").onclick = () =>
     "QUICK START",
     "How to play",
     `
+ <h3>Explore the computer</h3><p>Open Explore 3D, drag to rotate, then choose Explode to separate the parts. Play Hardware hunt to earn 30 XP and solve each Basics lesson for 10 XP. Each reward counts once.</p>
  <h3>Start from zero</h3><p>In Basics, choose Next step to follow a line. Change the highlighted part under Your turn, check your answer and open the explained solution. Use Files → Worker service to trace a complete example across files.</p>
  <h3>Write your own C++</h3><p>Edit a mission or use Write C++ for your own draft. Run &amp; trace compiles a single C++20 file in your browser. Use Ctrl+Enter or ⌘+Enter to start. You can step through up to 400 events. Choose Threads for a simulated two-core schedule or Files to build a small multi-file project.</p>
  <h3>1. Follow the glowing part</h3><p>Press play or use ← and → to walk through the code. Select a traced line to jump there. Tap a component to inspect its state.</p>
@@ -459,13 +509,8 @@ function inspect(id) {
 $("#diagram").onclick = (e) => {
   const id = e.target.closest("[data-part]")?.dataset.part;
   if (id) inspect(id);
-};
-$("#diagram").onkeydown = (e) => {
-  if (e.key === "Enter" || e.key === " ") {
-    e.preventDefault();
-    e.stopPropagation();
-    inspect(e.target.dataset.part);
-  }
+  else if (e.target.closest("[data-unit-id]"))
+    exploreLab(e.target.closest("[data-unit-id]").dataset.unitId);
 };
 function challenge(stage = 0) {
   const m = current(),

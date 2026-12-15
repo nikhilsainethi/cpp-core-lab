@@ -84,6 +84,7 @@ function writeMode() {
     $("#value-" + id).textContent = "idle";
     $$(".board ." + id).forEach((el) => el.classList.remove("active"));
   }
+  displayValue($("#diagram"), "");
   $("#stepLabel").textContent = "C++20 · CLANG";
   $("#caption").textContent = "Ready to trace";
   $("#explanation").textContent =

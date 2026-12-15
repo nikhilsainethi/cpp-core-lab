@@ -15,13 +15,13 @@ const foundations = [
     title: "What is C++?",
     name: "Your first program",
     intro:
-      "C++ is a language for writing instructions. A program is a set of instructions a computer can run. Let’s make it say hello.",
+      "C++ is a language for giving a computer instructions. Let’s make it say hello.",
     code: sample('std::cout << "Hello";'),
     steps: [
       [
         1,
         "Before it runs",
-        "You write code in a text file called main.cpp. A compiler translates it into instructions for the computer. #include <iostream> brings in the tools for writing text to the screen.",
+        "Your code lives in main.cpp. A compiler translates it into instructions the CPU can run. The first line brings in the tools you need to print text.",
         ["Source", "main.cpp"],
         ["Compiler", "translate"],
         ["Program", "ready"],
@@ -542,7 +542,17 @@ function saveBasics() {
     );
   } catch {}
 }
+let walkTimer;
+function pauseBasics() {
+  clearInterval(walkTimer);
+  walkTimer = null;
+  if ($("#demoPlay")) {
+    $("#demoPlay").innerHTML = icon("play");
+    label($("#demoPlay"), "Play walkthrough");
+  }
+}
 function closeBasics() {
+  pauseBasics();
   learnRoot.hidden = true;
   $("#lab").hidden = false;
   selectNav("labNav");
@@ -550,6 +560,7 @@ function closeBasics() {
   window.scrollTo(0, 0);
 }
 function openBasics(n = lessonIndex) {
+  pauseBasics();
   if (dialog.open) dialog.close();
   if (!fileRoot.hidden) closeFiles();
   if (coding()) leaveEditor();
@@ -571,30 +582,58 @@ function openBasics(n = lessonIndex) {
   );
   const finalLesson = n === foundations.length - 1;
   learnRoot.innerHTML = `
- <div class="learnGrid">
- <aside class="panel syllabus">
-   <div class="courseTitle">${icon("graduation-cap")} C++ basics</div>
-   <p><span id="basicCount"></span> lessons complete</p>
-   <progress id="basicsMeter" max="${foundations.length}" aria-label="Basics completed"></progress>
-   <div class="lessonRail">${foundations.map((item, i) => `<button class="unit ${i === n ? "on" : ""}" data-unit="${i}" ${i === n ? 'aria-current="step"' : ""}><span></span>${item.name}</button>`).join("")}</div>
- </aside>
  <section class="learnContent">
- <div class="kicker">BASICS &nbsp; / &nbsp; LESSON ${pad(n + 1)} OF ${foundations.length}</div>
- <h1>${lesson.title}</h1><p class="learnIntro">${lesson.intro}</p>
- <div class="demo panel">
- <section class="demoSource">
-  <div class="panelTitle">${icon("code-xml")} main.cpp <span class="spacer"></span><button id="basicRun">${icon("play")} Run & trace</button></div>
-  <div class="learnListing">${lines.map((s, i) => `<button class="learnLine" data-lesson-line="${i + 1}"><span>${i + 1}</span><code>${syntax(s)}</code></button>`).join("")}</div>
-  <div class="explainToken" id="lineHint"></div>
- </section>
- <section class="demoView">
-   <div class="panelTitle">${icon("cpu")} How it works <span class="spacer"></span><span id="demoIndex"></span></div>
-   <div class="demoFlow"></div>
-   <div class="stepText" aria-live="polite"><h2></h2><p></p></div>
-   <div class="demoControls"><button id="demoBack" class="icon" aria-label="Previous step">${icon("arrow-left")}</button><div id="stepDots"></div><button id="demoNext" class="secondary"></button></div>
- </section></div>
- <div class="panel exercise" id="basicTask">
-   <div class="exerciseHeading"><span class="kicker">${icon("target")} YOUR TURN</span><span id="passed"></span></div>
+  <div class="chapterHead">
+    <button id="lessonMap" aria-expanded="false" aria-controls="syllabus">
+       ${icon("book-open")} C++ Basics ${icon("down")}
+    </button>
+    <span class="metaSlash">/</span><span class="lessonNumber">Lesson ${pad(n + 1)} of ${foundations.length}</span>
+    <div class="chapterProgress" aria-label="Go to lesson">${foundations.map((item, i) => `<button title="${pad(i + 1)} · ${item.name}" aria-label="${item.name}" data-unit="${i}" class="${i === n ? "on" : ""}"></button>`).join("")}</div>
+    <div class="spacer"></div>
+    <button class="miniGame" id="hunt">${icon("pad")} Hardware hunt</button>
+    <aside class="syllabus" id="syllabus" hidden>
+      <div class="courseTitle">${icon("graduation-cap")} C++ basics</div>
+      <p><span id="basicCount"></span> lessons complete</p>
+      <progress id="basicsMeter" max="${foundations.length}" aria-label="Basics completed"></progress>
+      <div class="lessonRail">${foundations.map((item, i) => `<button class="unit ${i === n ? "on" : ""}" data-lesson="${i}" ${i === n ? 'aria-current="step"' : ""}><span></span>${item.name}</button>`).join("")}</div>
+    </aside>
+  </div>
+  <h1>${lesson.title}</h1>
+  <p class="learnIntro">${lesson.intro}</p>
+  <div class="workbench">
+   <section class="demoSource">
+     <div class="panelTitle">
+       <span class="cppLogo">C<span>++</span></span> main.cpp
+       <span class="spacer"></span><button id="basicRun" title="Compile this example and open the full trace">${icon("play")} Run & trace</button>
+     </div>
+     <div class="learnListing">${lines.map((s, i) => `<button class="learnLine" data-lesson-line="${i + 1}"><span>${i + 1}</span><code>${syntax(s)}</code></button>`).join("")}</div>
+     <div class="explainToken" id="lineHint"></div>
+     <div class="flowPanel">
+       <div class="flowTitle">${icon("route")} Data flow</div>
+       <div class="demoFlow"></div>
+     </div>
+   </section>
+   <section class="machineWindow">
+     <div class="windowBar"><span class="statusLight"></span>Machine view<span class="spacer"></span>
+       <button id="open3d">${icon("cube")} Explore 3D</button>
+       <button id="zoomFlat" class="icon" title="Expand machine view" aria-label="Expand machine view">${icon("expand")}</button>
+     </div>
+     <div class="machineDiagram">${machinePanel()}</div>
+   </section>
+   <section class="coach">
+     <div class="stepText" aria-live="polite">
+       <div class="stepHead"><span id="demoIndex"></span><h2></h2></div><p></p>
+     </div>
+     <div class="demoControls">
+       <button id="demoPlay" class="icon" title="Play walkthrough">${icon("play")}</button>
+       <span id="stepDots"></span>
+       <button id="demoBack" class="icon" aria-label="Previous step">${icon("arrow-left")}</button>
+       <button id="demoNext" class="primary"></button>
+     </div>
+   </section>
+  </div>
+  <div class="exercise" id="basicTask">
+   <div class="exerciseHeading"><span>${icon("target")} Your turn</span><span id="passed"></span></div>
    <h2>${lesson.ask}</h2>
    <form id="basicAnswer">
     <label class="answerLine"><span>${syntax(left)}</span><input id="basicInput" aria-label="Edit line ${lesson.line}" spellcheck="false" autocapitalize="off" autocomplete="off" value="${lesson.from}" maxlength="24" style="width:${Math.max(4, lesson.to.length + 2)}ch"><span>${syntax(right)}</span></label>
@@ -606,12 +645,64 @@ function openBasics(n = lessonIndex) {
     <p>${lesson.why}</p><p class="solvedOutput">Console &nbsp; → &nbsp; ${esc(lesson.output)}</p>
     <button id="basicFixed">${icon("play")} Run solution step by step</button>
    </details>
- </div>
- <div class="unitNav">
-   <button id="unitExtra"></button>
-   <button id="unitNext" class="secondary">${finalLesson ? "Start mission 01" : "Next · " + foundations[n + 1].name} ${icon("arrow-right")}</button>
- </div>
- </section></div>`;
+  </div>
+  <div class="unitNav">
+    <button id="unitExtra"></button>
+    <button id="unitNext" class="secondary">${finalLesson ? "Start mission 01" : "Next · " + foundations[n + 1].name} ${icon("arrow-right")}</button>
+  </div>
+ </section>`;
+  const map = $("#lessonMap"),
+    syllabus = $("#syllabus");
+  const toggleMap = (on) => {
+    syllabus.hidden = !on;
+    map.setAttribute("aria-expanded", on);
+  };
+  map.onclick = () => toggleMap(syllabus.hidden);
+  learnRoot.onclick = (e) => {
+    if (!e.target.closest("#lessonMap,#syllabus")) toggleMap(false);
+  };
+  learnRoot.onkeydown = (e) => {
+    if (e.key === "Escape") {
+      toggleMap(false);
+      map.focus();
+    }
+  };
+  const desk = $(".machineDiagram");
+  const output = () => desk.querySelector(".crtOutput").textContent;
+  const trace = (delta) => {
+    const count = lesson.steps.length;
+    if (delta) showFrame((frame + delta + count) % count);
+    const row = $(".learnLine.on");
+    return {
+      unit: desk.dataset.flow,
+      output: output(),
+      details: [...$$(".demoFlow div")].map(
+        (cell) =>
+          cell.firstChild.textContent + " · " + cell.lastChild.textContent,
+      ),
+      line: row.querySelector("code").textContent.trim(),
+      position:
+        "main.cpp · Line " +
+        row.dataset.lessonLine +
+        " · " +
+        $("#demoIndex").textContent,
+      title: $(".stepText h2").textContent,
+      description: $(".stepText p").textContent,
+    };
+  };
+  const openModel = (name, rotate = true) =>
+    exploreMachine(name, false, rotate, output(), trace);
+  $("#open3d").onclick = () => openModel("");
+  $("#zoomFlat").onclick = () => openModel("", false);
+  $("#hunt").onclick = () => exploreMachine("", true, true, "", trace);
+  desk.onclick = (e) => {
+    const id = e.target.closest("[data-unit-id]")?.dataset.unitId;
+    if (id) openModel(id);
+  };
+  $$(".chapterProgress button").forEach(
+    (b, i) => (b.onclick = () => openBasics(i)),
+  );
+
   const extra = $("#unitExtra");
   extra.textContent = finalLesson
     ? "Explore the worker service"
@@ -632,9 +723,13 @@ function openBasics(n = lessonIndex) {
   const runExample = (source) => {
     closeBasics();
     enterEditor(true, null, { id: n, source });
+    $("#newProgram").textContent = "Back to Basics";
+    $("#newProgram").onclick = () => openBasics(n);
     runCustom();
   };
-  $("#basicRun").onclick = () => runExample(lesson.code);
+  let changed = false;
+  $("#basicRun").onclick = () =>
+    runExample(changed ? solution.join("\n") : lesson.code);
   $("#basicFixed").onclick = () => runExample(solution.join("\n"));
   function refreshProgress() {
     $("#basicCount").textContent =
@@ -647,13 +742,32 @@ function openBasics(n = lessonIndex) {
         : pad(i + 1);
       b.classList.toggle("complete", complete);
     });
-    $("#passed").textContent = basicsDone.includes(n) ? "Completed ✓" : "";
+    $$(".chapterProgress button").forEach((b, i) =>
+      b.classList.toggle("complete", basicsDone.includes(i)),
+    );
+    $("#passed").innerHTML = basicsDone.includes(n)
+      ? icon("circle-check") + " Completed"
+      : icon("zap") + " 10 XP";
+  }
+  function renderFlow(nodes) {
+    $(".demoFlow").innerHTML = nodes
+      .map(
+        ([part, value]) =>
+          `<div><small>${esc(part)}</small><strong>${esc(value)}</strong></div>`,
+      )
+      .join(icon("arrow-right"));
   }
   const showFrame = (i) => {
+    if (changed) {
+      changed = false;
+      $(".learnLine[data-lesson-line='" + lesson.line + "'] code").innerHTML =
+        syntax(lines[lesson.line - 1]);
+    }
     frame = i;
+    if (i === lesson.steps.length - 1) pauseBasics();
     const [line, title, desc, ...nodes] = lesson.steps[i];
     $("#demoIndex").textContent =
-      "Step " + (i + 1) + " / " + lesson.steps.length;
+      "Step " + (i + 1) + " of " + lesson.steps.length;
     $(".stepText h2").textContent = title;
     $(".stepText p").textContent = desc;
     $("#lineHint").innerHTML =
@@ -661,25 +775,22 @@ function openBasics(n = lessonIndex) {
     $$(".learnLine").forEach((b, j) =>
       b.classList.toggle("on", j + 1 === line),
     );
-    $(".demoFlow").innerHTML = nodes
-      .map(([part, value], j) => {
-        const symbol =
-          /memory|heap|before|after|input|owner|jobs|slots|pointer|name|total|waiting|alias|type|integer/i.test(
-            part,
-          )
-            ? "memory-stick"
-            : /console|screen|answer|result|return/i.test(part)
-              ? "square-terminal"
-              : /cpu|compiler|worker|core|linker/i.test(part)
-                ? "cpu"
-                : j === 0
-                  ? "code-xml"
-                  : j === 1
-                    ? "cpu"
-                    : "layers";
-        return `<div class="concept"><div>${icon(symbol)}</div><small>${esc(part)}</small><b>${esc(value)}</b></div>`;
-      })
-      .join('<div class="pulseWire"><i></i></div>');
+    const active =
+      /console|screen/i.test(nodes[2][0]) && nodes[2][1] !== "empty"
+        ? "monitor"
+        : /memory|owner|heap|after|pointer|alias|integer|stored/i.test(
+              nodes.flat().join(" "),
+            )
+          ? "ram"
+          : "chip";
+    illuminate(desk, active);
+    // Carry the latest output forward when the next step only changes memory.
+    const written = lesson.steps
+      .slice(0, i + 1)
+      .flatMap((s) => s.slice(3))
+      .filter(([name]) => /console|screen/i.test(name));
+    displayValue(desk, written.at(-1)?.[1]);
+    renderFlow(nodes);
     $("#demoBack").disabled = i === 0;
     $("#stepDots").innerHTML = lesson.steps
       .map(
@@ -697,6 +808,26 @@ function openBasics(n = lessonIndex) {
         ? "Try it " + icon("target")
         : "Next step " + icon("arrow-right");
   };
+  $("#demoPlay").onclick = () => {
+    if (walkTimer) {
+      pauseBasics();
+      return;
+    }
+    if (frame === lesson.steps.length - 1 || changed) showFrame(0);
+    $("#demoPlay").innerHTML = icon("pause");
+    label($("#demoPlay"), "Pause walkthrough");
+    walkTimer = setInterval(() => {
+      showFrame(frame + 1);
+      beep(400 + frame * 55);
+    }, 4200);
+  };
+  $(".workbench").addEventListener(
+    "click",
+    (e) => {
+      if (!e.target.closest("#demoPlay")) pauseBasics();
+    },
+    true,
+  );
   $("#demoNext").onclick = () => {
     if (frame === lesson.steps.length - 1) {
       $("#basicInput").focus();
@@ -734,6 +865,27 @@ function openBasics(n = lessonIndex) {
   );
   const answer = $("#basicInput"),
     feedback = $("#answerFeedback");
+  function showChange() {
+    pauseBasics();
+    showFrame(lesson.steps.length - 1);
+    changed = true;
+    $$(".learnLine").forEach((b, j) =>
+      b.classList.toggle("on", j + 1 === lesson.line),
+    );
+    $(".learnLine.on code").innerHTML = syntax(solution[lesson.line - 1]);
+    $("#demoIndex").textContent = "Solved";
+    $(".stepText h2").textContent = "Your change";
+    $(".stepText p").textContent = lesson.why;
+    $("#lineHint").innerHTML =
+      icon("rotate-ccw") + " Choose a step to replay the original code.";
+    renderFlow([
+      ["Before", lesson.from],
+      ["After", lesson.to],
+      ["Console", lesson.output],
+    ]);
+    displayValue(desk, lesson.output);
+    illuminate(desk, "monitor");
+  }
   answer.onfocus = () => answer.select();
   answer.oninput = () => {
     feedback.textContent = "";
@@ -757,7 +909,12 @@ function openBasics(n = lessonIndex) {
       answer.select();
       return;
     }
-    if (!basicsDone.includes(n)) basicsDone.push(n);
+    pauseBasics();
+    const fresh = !basicsDone.includes(n);
+    if (fresh) basicsDone.push(n);
+    earnedBasics = basicsDone.length;
+    showChange();
+    if (fresh) confetti($("#basicTask"));
     if (!days.includes(dateKey(new Date()))) days.push(dateKey(new Date()));
     saveBasics();
     save();
@@ -767,14 +924,18 @@ function openBasics(n = lessonIndex) {
     feedback.className = "correct";
     feedback.innerHTML = `<div class="changedLine"><span>${esc(lesson.from)}</span> ${icon("arrow-right")} <strong>${esc(lesson.to)}</strong> ${icon("arrow-right")} ${icon("terminal")} ${esc(lesson.output)}</div>${lesson.why}`;
     $("#unitNext").className = "primary";
+    const compare = document.createElement("button");
+    compare.id = "seeEdit";
+    compare.textContent = "See on the machine ↑";
+    compare.onclick = () => {
+      showChange();
+      $(".workbench").scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    feedback.append(compare);
   };
   refreshProgress();
   showFrame(0);
   window.scrollTo(0, 0);
-  const rail = $(".lessonRail"),
-    unit = $(".unit.on");
-  if (rail.scrollWidth > rail.clientWidth)
-    rail.scrollLeft = unit.offsetLeft - rail.offsetLeft - 8;
 }
 $("#basicsNav").onclick = () => openBasics();
 $("#projectLink").onclick = () => openFiles("service");
