@@ -50,3 +50,19 @@ await build({
   minify: true,
 });
 await cp("node_modules/fflate/LICENSE", "web/fflate-LICENSE");
+const jakarta = "node_modules/@fontsource-variable/plus-jakarta-sans/";
+await cp(
+  jakarta + "files/plus-jakarta-sans-latin-wght-normal.woff2",
+  "web/fonts/jakarta.woff2",
+);
+await cp(jakarta + "LICENSE", "web/fonts/jakarta-LICENSE");
+await cp("node_modules/three/LICENSE", "web/machine/three-LICENSE");
+await build({
+  entryPoints: ["tools/orbit.mjs"],
+  outfile: "web/machine/orbit.js",
+  platform: "browser",
+  format: "iife",
+  globalName: "CoreOrbit",
+  bundle: true,
+  minify: true,
+});

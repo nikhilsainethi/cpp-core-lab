@@ -37,6 +37,16 @@ def bundle():
     html = html.replace('<link rel="stylesheet" href="style.css" />', '<style>' + css + '</style>')
     html = re.sub(r'<script src="([\w.]+)"></script>',
                   lambda m: '<script>' + (WEB / m[1]).read_text() + '</script>', html)
+    def as_data(path):
+        return base64.b64encode((WEB / path).read_bytes()).decode()
+    artwork = 'data:image/webp;base64,' + as_data('machine/desk.webp')
+    html = html.replace('machine/desk.webp', artwork)
+    viewer = WEB / 'machine/orbit.js'
+    if viewer.exists():
+        source = 'data:application/octet-stream;base64,' + as_data('machine/corelab.glb.gz')
+        script = viewer.read_text().replace('</script', r'<\/script')
+        embed = '<script>window.embeddedMachine=' + json.dumps(source) + ';\n' + script + '</script>'
+        html = html.replace('</body>', embed + '</body>')
     licenses = '\n'.join(p.read_text() for p in WEB.rglob('*LICENSE'))
     (ROOT / 'corelab.html').write_text(html.replace('</body>', '<!--' + licenses + '--></body>'))
 

@@ -241,7 +241,11 @@ function describeThread(e) {
     : notes[a];
   return [
     e.line,
-    "cpu",
+    a === "output"
+      ? "io"
+      : ["read", "write", "atomic", "lock", "unlock", "blocked"].includes(a)
+        ? "heap"
+        : "cpu",
     (c ? "Race · " : "") +
       fn +
       " · " +
@@ -252,6 +256,21 @@ function describeThread(e) {
     "Core " + id,
     v?.value || "—",
     clip(e.io || "idle"),
+  ];
+}
+// The model and the two-core timeline share the same recorded schedule.
+function threadDetails(event) {
+  const task = event.threads[event.id];
+  return [
+    "Core " + task.core + " · " + task.name,
+    ...event.shared.map((slot) => slot.name + " = " + slot.value),
+    ...event.locks.map(
+      (lock) =>
+        lock.name +
+        " · " +
+        (lock.owner === null ? "free" : event.threads[lock.owner].name),
+    ),
+    ...event.conflicts.map((race) => "Race on " + race.name),
   ];
 }
 function paintCores(e, pos) {

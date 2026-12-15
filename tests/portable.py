@@ -14,6 +14,12 @@ with sync_playwright() as p:
     page.context.set_offline(True)
     # A fresh blank tab has an opaque origin, like a locally opened download.
     page.set_content(Path(sys.argv[1]).read_text(), timeout=150000)
+    assert page.evaluate("typeof CoreOrbit.mount === 'function'")
+    page.click("#open3d")
+    page.wait_for_selector("#modelMount canvas")
+    page.click("#modelNext")
+    assert "main()" in page.inner_text("#modelLine")
+    page.click("#close")
     page.click("#basicRun")
     page.wait_for_function("!document.querySelector('#cpp').readOnly", timeout=96000)
     output = page.inner_text("#output")

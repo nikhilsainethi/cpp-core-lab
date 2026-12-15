@@ -3,11 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0a0d12" />
+    <meta name="theme-color" content="#f7f8fa" />
     <title>CoreLab — C++ playground</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%2342efc8' d='M20 0 38 10 20 20 2 10ZM2 14 20 24 38 14V20L20 30 2 20ZM2 24 20 34 38 24V30L20 40 2 30Z'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23ff6024' d='M20 0 38 10 20 20 2 10ZM2 14 20 24 38 14V20L20 30 2 20ZM2 24 20 34 38 24V30L20 40 2 30Z'/%3E%3C/svg%3E"
     />
     <link rel="stylesheet" href="style.css" />
   </head>
@@ -24,9 +24,7 @@
           <span>Core<b>Lab</b></span>
         </a>
         <nav>
-          <button id="basicsNav">
-            <i data-icon="graduation-cap"></i>Basics
-          </button>
+          <button id="basicsNav"><i data-icon="book-open"></i>Basics</button>
           <button id="labNav" class="selected">
             <i data-icon="square-terminal"></i>Playground</button
           ><button id="threadsNav"><i data-icon="cpu"></i>Threads</button>
@@ -171,6 +169,8 @@
             ><span class="hintPart">Select a part to inspect</span
             ><span class="spacer"></span
             ><span class="live"><b></b>Live trace</span
+            ><button id="orbitLab" class="icon" title="Explore machine in 3D">
+              <i data-icon="cube"></i></button
             ><button id="expand" class="icon" title="Expand machine view">
               <i data-icon="maximize-2"></i>
             </button>
@@ -259,6 +259,7 @@
     <script src="course.js"></script>
     <script src="board.js"></script>
     <script src="visual.js"></script>
+    <script src="machine.js"></script>
     <script src="app.js"></script>
     <script src="editor.js"></script>
     <script src="threads.js"></script>

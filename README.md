@@ -4,14 +4,24 @@ Learn C++ from your first line of code through a multithreaded backend service. 
 
 ## Start with zero experience
 
-Open [Basics](https://corelab-cpp-visual-lab.nikworkgpt.chatgpt.site/#basics) with the owner's account. Learn what a program is, why it needs a compiler and how the CPU follows your instructions.
+Open [Basics](https://nikhilsainethi.github.io/cpp-core-lab/#basics). Learn what a program is, why it needs a compiler and how the CPU follows your instructions.
 
-1. Press **Next step** or select a line. Read the diagram from left to right.
-2. Change the highlighted part of the small exercise under **Your turn**. **Check answer** checks that one edit. Open **Explained solution** to see the change and why it works.
+1. Press **Next step**, press play, or select a line. Watch the highlighted part and the display. Read the data flow under the code from left to right.
+2. Change the highlighted part of the small exercise under **Your turn**. Choose **Check answer** to see the new line, its effect and the updated screen. Each new lesson you solve earns 10 XP. Open **Explained solution** to see the change and why it works.
 3. **Run & trace** compiles the example. **Run solution step by step** compiles the answer. Choose **Edit code** in the playground to experiment with the whole program.
 4. Return to Basics to continue through output, variables, arithmetic, comparisons, decisions, loops, functions, headers, references, ownership and threads. Progress stays in your browser. You can revisit any lesson.
 
 ![Visual walkthrough of the first program](docs/basics.png)
+
+## Take the computer apart
+
+Select **Explore 3D** in Basics or the cube icon in Playground or Threads. Drag to rotate, scroll or pinch to zoom, then press **Explode** to separate the parts. Try selecting a memory stick or the processor. The arrow buttons beside the code step through the same trace as the lesson. Closing the viewer keeps your place.
+
+For a quick experiment, step to the line that prints `Hello`. Solve the exercise by changing it to `Welcome`, then check the monitor. Open **Hardware hunt** and find four parts from clues about C++ instructions. The first complete round of four earns 30 XP. The game, labels and walkthrough work in the illustrated 2D view when WebGL is unavailable.
+
+![The exploded model showing the print statement and its result](docs/inside.png)
+
+The machine is a teaching model. A highlighted part shows the concept behind the current statement. Stack and heap can share physical RAM. The two virtual cores in a threaded trace represent one possible schedule. Try opening the cube at a lock event in the [worker service](https://nikhilsainethi.github.io/cpp-core-lab/#service) to watch the file, source line, active core, shared values and mutex owner change together.
 
 ## Backend missions
 
@@ -19,7 +29,7 @@ Open [Basics](https://corelab-cpp-visual-lab.nikworkgpt.chatgpt.site/#basics) wi
 
 ## Explore concurrency
 
-In [Threads](https://corelab-cpp-visual-lab.nikworkgpt.chatgpt.site/#threads), edit a starter program or write your own. Including `<thread>` in the playground also opens the scheduler. Choose **Run & trace**, then click a colored timeline event to jump to that statement. The two virtual cores show which worker is running and any value it saved before writing. The shared memory panel shows observed shared locations and mutex ownership.
+In [Threads](https://nikhilsainethi.github.io/cpp-core-lab/#threads), edit a starter program or write your own. Including `<thread>` in the playground also opens the scheduler. Choose **Run & trace**, then click a colored timeline event to jump to that statement. The two virtual cores show which worker is running and any value it saved before writing. The shared memory panel shows observed shared locations and mutex ownership.
 
 ![Thread timeline showing a data race](docs/thread-lab.png)
 
@@ -36,7 +46,7 @@ Use up to eight named `std::thread` handles with a lambda or named worker, `join
 
 ## Build a project
 
-[Files](https://corelab-cpp-visual-lab.nikworkgpt.chatgpt.site/#files) has three separate workspaces. Each one saves files in this browser. Download a **ZIP** to take your original C++ files with you. Reset affects only the selected project.
+[Files](https://nikhilsainethi.github.io/cpp-core-lab/#files) has three separate workspaces. Each one saves files in this browser. Download a **ZIP** to take your original C++ files with you. Reset affects only the selected project.
 
 - **First project** introduces a header, an implementation and a caller. Build it, follow the call into `counter.cpp`, inspect the argument and step back into `main.cpp`. Select **Machine view** to see memory.
 - **Worker service** has two threads counting batches of requests. Each request is represented by one loop iteration in memory. There is no network listener.
@@ -48,7 +58,7 @@ Use up to eight named `std::thread` handles with a lambda or named worker, `join
 
 ### Follow a request across files
 
-Open the [worker service](https://corelab-cpp-visual-lab.nikworkgpt.chatgpt.site/#service), select **Build & run** and try the following experiment.
+Open the [worker service](https://nikhilsainethi.github.io/cpp-core-lab/#service), select **Build & run** and try the following experiment.
 
 1. Start in `main.cpp`. The `east` worker gets two requests and `west` gets three. The header `service.hpp` tells each source file how to call `serve` and `record_hit`.
 2. Step into `worker.cpp` and then `metrics.cpp`. Watch which worker owns `gate` as it changes the shared `completed` count. The final output is 5. Select a file tab to jump to its first recorded event. A declaration-only header opens in the editor.
@@ -68,7 +78,7 @@ The explorer supports up to 20 files, each up to 32,000 characters. Use simple f
 
 ## Run your own program
 
-Open [CoreLab](https://corelab-cpp-visual-lab.nikworkgpt.chatgpt.site) with the owner's account. Choose **Write C++** to work on a separate draft, or **Edit code** to experiment with any mission. Each draft and its input are saved locally in the browser.
+Open [CoreLab](https://nikhilsainethi.github.io/cpp-core-lab/). Choose **Write C++** to work on a separate draft, or **Edit code** to experiment with any mission. Each draft and its input are saved locally in the browser.
 
 Try this small request counter. Enter `3` under **stdin**, press **Run & trace** (Ctrl+Enter or ⌘+Enter) and use the step controls to see the count change. Then change the input and rerun it.
 
@@ -111,13 +121,11 @@ python3 server.py
 
 Open [localhost on port 3000](http://localhost:3000). Set `CXX=clang++` if preferred. The local server compiles and caches only the bundled examples and solutions. Your edits use the browser worker. Only run this development server with trusted lesson files.
 
-To make a complete single-file download after building, run `python3 tools/portable.py CoreLab-offline.html`. Open that HTML in a recent browser with WebAssembly support. The smaller `corelab.html` contains the lessons alone. Static and offline guided missions show expected output. **Edit code** uses actual compilation in the full version.
+To make a complete single-file download after building, run `python3 tools/portable.py CoreLab-offline.html`. Open that HTML in a recent browser with WebAssembly support. The smaller `corelab.html` includes the walkthroughs and model without the compiler. Static and offline guided missions show expected output. **Edit code** uses actual compilation in the full version.
 
 ## GitHub Pages
 
-The `pages-site` branch contains only the static app and its compiler assets. The source lives on `main`. Publishing the site makes the built content readable by anyone. A private personal repository requires GitHub Pro for [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages).
-
-To enable hosting, open [Settings → Pages](https://github.com/nikhilsainethi/cpp-core-lab/settings/pages). Under **Build and deployment**, choose **Deploy from a branch**, select **pages-site** and **/ (root)**, then **Save**. Once the deployment succeeds, use the URL displayed by GitHub. The default project path is `/cpp-core-lab/`. The fragments `#basics` and `#service` open the first lessons and the worker service.
+[CoreLab is live on GitHub Pages](https://nikhilsainethi.github.io/cpp-core-lab/). GitHub serves the root of the `pages-site` branch. The source lives on `main`. Link directly to `#basics`, `#playground`, `#threads`, `#files`, `#missions` or `#service` under `/cpp-core-lab/`.
 
 To reproduce the build from a clean source checkout, install Node.js 22+ and Python 3.10+, then run the following commands. The last command needs Python Playwright and Chromium.
 
@@ -129,7 +137,7 @@ python3 tests/pages.py
 
 The local test mounts `dist/` at the project path, compiles a beginner program, checks a guided example and follows a lock in the worker service. Static mode needs no backend. The `.nojekyll` file keeps GitHub Pages from processing the generated files.
 
-Updates to `main` do not automatically change the published app. After testing, refresh the deployment branch from a clean build. Inspect the staged files before pushing, since everything on this branch will be public when Pages is enabled.
+Updates to `main` do not automatically change the published app. After testing, refresh the deployment branch from a clean build. Inspect the staged files before pushing, since this branch is public.
 
 ```sh
 git fetch origin pages-site
@@ -177,6 +185,24 @@ g++ -std=c++20 -Wall -Wextra -pthread -g practice.cpp -o practice
 
 For mission 4, compile with debug information, set a breakpoint at `main.cpp:9` and compare `i` with `shards.size()` before executing the lookup.
 
+## Rebuild the model
+
+The app includes a Cycles rendering and compressed glTF model, so a normal web build needs no Blender installation. The live version loads the Three.js viewer and mesh when you open the model. The complete download embeds both.
+
+To change the computer, use Blender 4.3, DejaVu Sans Bold and ImageMagick. Run the following commands from the repository root. The first script creates an editable scene. The export script merges meshes in memory by selectable collection. It leaves the source scene intact.
+
+```sh
+export CORELAB_OUT="$(mktemp -d)"
+blender -b --factory-startup --python design/machine.py
+blender -b "$CORELAB_OUT/CoreLab.blend" -o "$CORELAB_OUT/bench" -f 1
+convert "$CORELAB_OUT/bench0001.png" -quality 91 web/machine/desk.webp
+blender -b "$CORELAB_OUT/CoreLab.blend" --python design/export.py
+gzip -n -9 -c "$CORELAB_OUT/corelab.glb" > web/machine/corelab.glb.gz
+npm run build
+```
+
+The same Python scripts can run through Blender MCP in a fresh Blender scene. For a camera or geometry change, use `anchors.json` in the output directory to realign the labels in `web/machine.js` and the hit areas in `web/style.css`. The live 3D screen and separation offsets are in `tools/orbit.mjs`.
+
 ## Maintain and test
 
 Each numbered folder contains two complete programs and a `lesson.json`. A trace step stores its line number, highlighted part, title, explanation and four values in stack, CPU, heap and I/O order. A replay frame stores a title, two lanes and a narration. After editing a lesson, regenerate `web/course.js` and the portable HTML.
@@ -189,13 +215,15 @@ python3 tests/check.py
 
 The Node suite runs the compiler bundle against editable programs, synchronization, data races, deadlocks, object linking, error cases and the step limit. The Python check runs all 24 guided programs. Mission 3 deliberately exits with status 1 on the early return. Mission 9 can report different growth counts across standard libraries.
 
-For the optional browser tests, install Python Playwright and Chromium, start the server and run `python3 tests/browser.py`, `python3 tests/interactive.py` and `python3 tests/learning.py`. Set the `CHROMIUM` environment variable to use a system Chromium executable.
+For the optional browser tests, install Python Playwright and Chromium, start the server and run `python3 tests/browser.py`, `python3 tests/interactive.py`, `python3 tests/learning.py` and `python3 tests/machine.py`. Set the `CHROMIUM` environment variable to use a system Chromium executable.
 
 To test the full offline download in a fresh browser with networking disabled, run `python3 tests/portable.py CoreLab-offline.html`.
 
 ## Credits
 
-Inter and JetBrains Mono are bundled under the SIL Open Font License. Lucide icons and the fflate ZIP library are bundled with their licenses. See the license files in `web/fonts` and `web`.
+The original computer and Bit were created with Blender MCP and Blender. Three.js powers the 3D viewer. Its license is in `web/machine/three-LICENSE`.
+
+Plus Jakarta Sans, Inter and JetBrains Mono are bundled under the SIL Open Font License. Lucide icons and the fflate ZIP library are bundled with their licenses. See the license files in `web/fonts` and `web`.
 
 The standalone HTML bundles @noble/hashes for SHA-256 asset verification when a browser lacks Web Crypto. Its license is embedded in the worker.
 
